@@ -29,6 +29,8 @@ def test_only_the_client_credentials_seed_client_has_a_secret() -> None:
     from haste.seed import SEED_SCOPE
 
     for path in BUNDLES.glob("*.json"):
+        if path.name.endswith(".local.json"):
+            continue  # your filled-in, gitignored copies
         for entry in json.loads(path.read_text()).get("entry", []):
             resource = entry.get("resource", {})
             if resource.get("resourceType") != "ClientApplication":
@@ -36,14 +38,23 @@ def test_only_the_client_credentials_seed_client_has_a_secret() -> None:
             if "secret" in resource:
                 assert resource["grantType"] == ["client_credentials"], path.name
                 assert resource["secret"] == "REPLACE_WITH_A_NEW_SECRET", path.name
-    seed_client = json.loads((BUNDLES / "create-seed-client.json").read_text())
-    [entry] = seed_client["entry"]
-    assert entry["resource"]["scope"] == SEED_SCOPE
-    assert "redirectUri" not in entry["resource"]
+    seed = {
+        e["resource"]["resourceType"]: e["resource"]
+        for e in json.loads((BUNDLES / "create-seed-client.json").read_text())["entry"]
+    }
+    assert seed["ClientApplication"]["scope"] == SEED_SCOPE
+    assert "redirectUri" not in seed["ClientApplication"]
+    # Haste treats a client as a member: without a policy it is denied everything.
+    assert seed["AccessPolicyV2"]["engine"] == "full-access"
+    assignment = seed["AccessPolicyV2Assignment"]
+    assert assignment["link"] == {"reference": "ClientApplication/aiofhir-seed"}
+    assert assignment["accessPolicy"] == {
+        "reference": f"AccessPolicyV2/{seed['AccessPolicyV2']['id']}"
+    }
 
 
 def _walter() -> dict[str, dict[str, Any]]:
-    bundle = json.loads((BUNDLES / "create-walter-white.json").read_text())
+    bundle = json.loads((BUNDLES / "walter-white.json").read_text())
     return {
         f"{e['resource']['resourceType']}/{e['resource']['id']}": e["resource"]
         for e in bundle["entry"]
@@ -52,8 +63,6 @@ def _walter() -> dict[str, dict[str, Any]]:
 
 def test_the_walter_bundle_has_its_own_policy_and_a_user_placeholder() -> None:
     resources = _walter()
-    text = (BUNDLES / "create-walter-white.json").read_text()
-    assert "aiofhir-seed-patient-read" not in text  # never the seed patient's policy
     membership = resources["Membership/walter-white-membership"]
     assert membership["user"] == {"reference": "User/REPLACE_WITH_USER_ID"}
     assert membership["link"] == {"reference": "Patient/walter-white"}
@@ -111,4 +120,4 @@ async def test_walters_record_through_search_raw() -> None:
     assert sorted(r["id"] for r in meds.resources) == sorted(
         k.split("/")[1] for k in resources if k.startswith("MedicationRequest/")
     )
-    assert len(upcoming.resources) == 5
+    assert len(upcoming.resources) == sum(1 for k in resources if k.startswith("Appointment/"))

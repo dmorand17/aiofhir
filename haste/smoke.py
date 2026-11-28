@@ -1,12 +1,12 @@
 """Sign in with a browser as the seeded patient and print a patient-scoped search
 of each type the server supports.
 
-Reads BASE from the environment or a .env file. The smoke client is the public
+Reads FHIR_BASE from the environment or a .env file. The smoke client is the public
 client haste/seed.py creates: SMOKE_CLIENT_ID (default aiofhir-smoke). It has no
-secret; PKCE protects the code exchange. CLIENT_ID and CLIENT_SECRET are the admin
+secret; PKCE protects the code exchange. SEED_CLIENT_ID and SEED_CLIENT_SECRET are the admin
 seed client and are not used.
 
-Sign in as the patient user (SEED_USER_EMAIL), not as the admin. Use a private
+Sign in as Walter White's User (SEED_USER_ID), not as the admin. Use a private
 window, or set SMOKE_NO_BROWSER=1 to print the URL instead of opening it.
 The redirect URI is http://localhost:8765/callback.
 
@@ -40,7 +40,7 @@ def _env(name: str) -> str:
 
 async def _main() -> None:
     start_script()
-    base = _env("BASE")
+    base = _env("FHIR_BASE")
     client_id = os.environ.get("SMOKE_CLIENT_ID", "").strip() or SMOKE_CLIENT_ID
     request = await authorization(base, client_id)
     server, future = await capture_callback(request.state)

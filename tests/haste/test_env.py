@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from aiofhir.log import IsoFormatter, RedactingFilter
 from haste import env
 
 HASTE_DIR = Path(env.__file__).parent
@@ -79,7 +80,7 @@ def test_no_warning_without_haste_env(
 def test_start_script_loads_root_then_warns(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[str] = []
     monkeypatch.setattr(env, "load_env", lambda: calls.append("load"))
-    monkeypatch.setattr(env, "configure_cli_logging", lambda: calls.append("logging"))
+    monkeypatch.setattr(env, "configure_logging", lambda: calls.append("logging"))
 
     def warn() -> bool:
         calls.append("warn")
@@ -88,3 +89,30 @@ def test_start_script_loads_root_then_warns(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(env, "warn_ignored_env", warn)
     env.start_script()
     assert calls == ["load", "logging", "warn"]
+
+
+def test_configure_logging_installs_one_redacting_iso_handler() -> None:
+    root = logging.getLogger()
+    httpx_logger = logging.getLogger("httpx")
+    saved = (root.level, list(root.handlers), httpx_logger.level)
+    try:
+        env.configure_logging("INFO")
+        env.configure_logging("DEBUG")
+        ours = [h for h in root.handlers if h.get_name() == "haste-cli"]
+        assert len(ours) == 1
+        assert isinstance(ours[0].formatter, IsoFormatter)
+        assert any(isinstance(f, RedactingFilter) for f in ours[0].filters)
+        assert root.level == logging.DEBUG
+        assert httpx_logger.level == logging.WARNING
+    finally:
+        for handler in list(root.handlers):
+            if handler not in saved[1]:
+                root.removeHandler(handler)
+        root.setLevel(saved[0])
+        httpx_logger.setLevel(saved[2])
+
+
+def test_configure_logging_rejects_an_unknown_level(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        env.configure_logging("loud")
+    assert "loud" in capsys.readouterr().err

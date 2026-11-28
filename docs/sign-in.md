@@ -142,3 +142,16 @@ tokens = await smart.client_credentials(scope="system/*.cruds")  # anything else
 The default scope is the `system/` read scopes the server advertises: the
 wildcard when listed, otherwise one per CapabilityStatement type. A client
 with neither `client_secret` nor `private_key` raises `TokenError`.
+
+A backend token has no refresh token. For `FhirClient`, use
+`ClientCredentialsToken`, which requests a token on first use and a new one 60
+seconds before expiry or after a 401:
+
+```python
+from aiofhir.smart import ClientCredentialsToken
+
+async with FhirClient(base, ClientCredentialsToken(smart), profile=smart.profile) as fhir:
+    ...
+```
+
+See [managing tokens](tokens.md) for storing user tokens in your app.

@@ -2,7 +2,7 @@
 
 Run `SAVE_TOKENS=1 just smoke` first, signed in as the seeded patient user.
 That writes haste/.tokens.json. Then run `AIOFHIR_LIVE=1 just test tests/live`.
-BASE and SMOKE_CLIENT_ID come from the environment or the
+FHIR_BASE and SMOKE_CLIENT_ID come from the environment or the
 repo-root .env. AIOFHIR_LIVE_TOKENS overrides the token file path. Rotated
 refresh tokens are written back to that file.
 """
@@ -19,12 +19,15 @@ import pytest
 from dotenv import load_dotenv
 
 from aiofhir import FhirClient, PatientRecord
+from aiofhir.errors import FhirError
 from aiofhir.profiles import HasteProfile
 from aiofhir.smart import RefreshingToken, SmartClient, TokenSet
 from haste.login import REDIRECT_URI, load_tokens, save_tokens
-from haste.seeding import CLIENT_ID
+from haste.seeding import CLIENT_ID, COMPARTMENT_TYPES
 
 _ROOT = Path(__file__).resolve().parents[2]
+# The types Walter's policy allows searching.
+_SEEDED = {"Patient", *(t for types in COMPARTMENT_TYPES.values() for t in types)}
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("AIOFHIR_LIVE") != "1",
@@ -50,7 +53,7 @@ def _tokens_path() -> Path:
 @asynccontextmanager
 async def _session() -> AsyncIterator[tuple[FhirClient, PatientRecord, TokenSet]]:
     load_dotenv(_ROOT / ".env")
-    base = _required("BASE")
+    base = _required("FHIR_BASE")
     path = _tokens_path()
     tokens = load_tokens(path)
 
@@ -99,7 +102,12 @@ async def test_every_searchable_type_returns_only_the_patient() -> None:
         types = await record.searchable_types()
         assert {"Patient", "Appointment", "Observation"} <= types
         for resource in sorted(types):
-            result = await record.search_raw(resource)
+            try:
+                result = await record.search_raw(resource)
+            except FhirError as exc:
+                # Denied by the access policy is fine; the seeded types must work.
+                assert exc.status == 403 and resource not in _SEEDED, f"{resource}: {exc}"
+                continue
             for item in result.resources:
                 own = resource == "Patient" and item.get("id") == tokens.patient
                 assert own or _belongs_to(item, tokens.patient), f"{resource}/{item.get('id')}"

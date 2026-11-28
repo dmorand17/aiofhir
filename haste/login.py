@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from aiofhir import FhirClient, PatientRecord
-from aiofhir.errors import TokenError
+from aiofhir.errors import FhirError, TokenError
 from aiofhir.profiles import HasteProfile
 from aiofhir.scrub import scrub
 from aiofhir.smart import RefreshingToken, SmartClient, TokenSet, verify_state
@@ -23,8 +23,8 @@ logger = logging.getLogger(__name__)
 
 CALLBACK_TIMEOUT = 300.0
 _NO_PATIENT = (
-    "Sign in as the seeded patient user (SEED_USER_EMAIL or SEED_USER_ID), whose Membership "
-    "links to the seed Patient, not as the admin. That user needs the `member` role: Haste "
+    "Sign in as Walter White's User (SEED_USER_ID), whose Membership links to "
+    "Patient/walter-white, not as the admin. That user needs the `member` role: Haste "
     "drops patient scopes for an `owner`. Use a private window so the admin session is not reused."
 )
 
@@ -96,12 +96,26 @@ async def run_smoke(
     async with FhirClient(base, holder, profile=HasteProfile()) as fhir:
         record = PatientRecord(fhir, patient_id=tokens.patient)
         sections = [f"patient: {tokens.patient}"]
+        allowed = 0
         for resource in sorted(await record.searchable_types()):
-            result = await record.search_raw(resource)
+            # The CapabilityStatement lists what the server supports; the patient's
+            # access policy may still deny a type. That is reported, not fatal.
+            try:
+                result = await record.search_raw(resource)
+            except FhirError as exc:
+                if exc.status != 403:
+                    raise
+                sections.append(f"{resource}: denied (403)")
+                continue
+            allowed += 1
             line = f"{resource}: {len(result.resources)}"
             if result.truncated or result.warnings:
                 line += f" (truncated={result.truncated}, warnings={len(result.warnings)})"
             sections.append(line)
+        if not allowed:
+            sections.append(
+                "no search was allowed: run just seed, and sign in as Walter's User (SEED_USER_ID)"
+            )
         logger.info("forcing one token refresh")
         await holder.refresh()
         if holder.tokens.patient != tokens.patient:

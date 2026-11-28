@@ -3,7 +3,7 @@
     uv run python -m haste.post_bundle PATH          # just post-bundle PATH
 
 The admin token is ``HASTE_TOKEN``, or a client_credentials token for the seed
-client (``CLIENT_ID``/``CLIENT_SECRET``), as for ``just seed``. Every entry of
+client (``SEED_CLIENT_SECRET``), as for ``just seed``. Every entry of
 the response must succeed; otherwise the script exits 1.
 
 The file is sent unchanged. Fill in any ``REPLACE_WITH_...`` placeholder first,
@@ -37,9 +37,9 @@ async def post(path: Path) -> str:
     bundle = json.loads(text)
     if not isinstance(bundle, dict) or bundle.get("resourceType") != "Bundle":
         raise SystemExit(f"{path} is not a FHIR Bundle.")
-    base = os.environ.get("BASE", "").strip()
+    base = os.environ.get("FHIR_BASE", "").strip()
     if not base:
-        raise SystemExit("Set BASE.")
+        raise SystemExit("Set FHIR_BASE.")
     token = await admin_token()
     try:
         async with httpx.AsyncClient(timeout=30.0) as http:

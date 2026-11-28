@@ -6,13 +6,13 @@ page, catches the redirect on localhost, checks `state`, and exchanges the code
 scope to a patient and prints how many resources each one returned.
 
 Environment:
-- BASE: the FHIR base URL.
+- FHIR_BASE: the FHIR base URL.
 - CLIENT_ID: a public client (no secret). PKCE protects the code exchange.
 - REDIRECT_URI (default http://localhost:8765/callback): must be registered for
   the client and point at localhost.
 - TOKENS_FILE (optional): save the tokens here (mode 600), for saved_session.py.
 
-    BASE=https://fhir.example.org/r4 CLIENT_ID=my-app python examples/standalone_launch.py
+    FHIR_BASE=https://fhir.example.org/r4 CLIENT_ID=my-app python examples/standalone_launch.py
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 from aiofhir import FhirClient, PatientRecord
-from aiofhir.log import configure_cli_logging
+from aiofhir.errors import FhirError
 from aiofhir.smart import RefreshingToken, SmartClient, TokenSet, verify_state
 
 DEFAULT_REDIRECT_URI = "http://localhost:8765/callback"
@@ -50,16 +50,24 @@ async def sign_in(
     return await smart.exchange_code(params.get("code", ""), request.code_verifier)
 
 
-async def count_by_type(smart: SmartClient, tokens: TokenSet) -> dict[str, tuple[int, bool]]:
-    """For each patient-searchable type: (resources returned, whether paging stopped early)."""
+async def count_by_type(smart: SmartClient, tokens: TokenSet) -> dict[str, tuple[int, bool] | None]:
+    """For each patient-searchable type: (resources returned, whether paging stopped
+    early), or None when the server's access policy denies the search (403)."""
     if tokens.patient is None:
         raise RuntimeError("the token has no patient; sign in as a patient user")
     holder = RefreshingToken(smart, tokens)
     async with FhirClient(smart.base, holder, profile=smart.profile) as fhir:
         record = PatientRecord(fhir, patient_id=tokens.patient)
-        counts: dict[str, tuple[int, bool]] = {}
+        counts: dict[str, tuple[int, bool] | None] = {}
         for resource in sorted(await record.searchable_types()):
-            result = await record.search_raw(resource)
+            # The server may support a type and still deny this user access to it.
+            try:
+                result = await record.search_raw(resource)
+            except FhirError as exc:
+                if exc.status != 403:
+                    raise
+                counts[resource] = None
+                continue
             counts[resource] = (len(result.resources), result.truncated)
     return counts
 
@@ -104,10 +112,9 @@ async def _wait_for_callback(
 
 
 async def main() -> None:
-    configure_cli_logging()
-    base, client_id = os.environ.get("BASE", ""), os.environ.get("CLIENT_ID", "")
+    base, client_id = os.environ.get("FHIR_BASE", ""), os.environ.get("CLIENT_ID", "")
     if not base or not client_id:
-        sys.exit("Set BASE and CLIENT_ID.")
+        sys.exit("Set FHIR_BASE and CLIENT_ID.")
     smart = SmartClient(
         base,
         client_id=client_id,
@@ -123,8 +130,11 @@ async def main() -> None:
         save_tokens(Path(tokens_file), tokens)
         print(f"Saved the tokens to {tokens_file}.")
     print(f"Signed in. Scope: {tokens.scope}\n")
-    for resource, (count, truncated) in (await count_by_type(smart, tokens)).items():
-        print(f"{resource}: {count}{'+' if truncated else ''}")
+    for resource, counted in (await count_by_type(smart, tokens)).items():
+        if counted is None:
+            print(f"{resource}: denied")
+        else:
+            print(f"{resource}: {counted[0]}{'+' if counted[1] else ''}")
 
 
 if __name__ == "__main__":

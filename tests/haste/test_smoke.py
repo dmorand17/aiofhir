@@ -87,7 +87,6 @@ async def test_run_smoke_searches_each_type_forces_refresh_and_hides_tokens() ->
             "AllergyIntolerance",
             "Condition",
             "Observation",
-            "Immunization",
             "Encounter",
             "Procedure",
             "DocumentReference",
@@ -96,8 +95,12 @@ async def test_run_smoke_searches_each_type_forces_refresh_and_hides_tokens() ->
                 200,
                 json={"resourceType": "Bundle", "entry": []},
             )
+        # The server lists Immunization, but the patient's policy denies it.
+        respx.get(f"{BASE}/Immunization").respond(403, json=_denied())
         report = await run_smoke(BASE, "aiofhir-smoke", "auth-code", "verifier-1")
     assert "patient: pt-1" in report
+    assert "Immunization: denied (403)" in report
+    assert "no search was allowed" not in report
     assert "Appointment: 0" in report
     assert "Observation: 0" in report
     assert "Medication:" not in report
@@ -105,6 +108,32 @@ async def test_run_smoke_searches_each_type_forces_refresh_and_hides_tokens() ->
     assert "refresh-secret" not in report
     assert token_route.call_count == 2
     assert "refresh: ok, patient kept" in report
+
+
+def _denied() -> dict[str, object]:
+    return {
+        "resourceType": "OperationOutcome",
+        "issue": [{"severity": "error", "code": "forbidden", "diagnostics": "No policy"}],
+    }
+
+
+async def test_run_smoke_explains_when_no_search_is_allowed() -> None:
+    with respx.mock:
+        respx.get(f"{BASE}/metadata").respond(200, json=STATEMENT)
+        respx.get(f"{BASE}/.well-known/smart-configuration").respond(200, json=_config())
+        respx.post(TOKEN).respond(
+            200,
+            json={
+                "access_token": "access-secret",
+                "refresh_token": "refresh-secret",
+                "expires_in": 3600,
+                "patient": "pt-1",
+            },
+        )
+        respx.get(path__regex=r"^/r4/(?!metadata)[A-Za-z]+$").respond(403, json=_denied())
+        report = await run_smoke(BASE, "aiofhir-smoke", "auth-code", "verifier-1")
+    assert "Observation: denied (403)" in report
+    assert "just seed" in report
 
 
 async def test_callback_error_is_reported_instead_of_hanging() -> None:
@@ -149,7 +178,7 @@ async def test_run_smoke_explains_a_token_without_a_patient() -> None:
         respx.post(TOKEN).respond(
             200, json={"access_token": "a", "expires_in": 3600, "scope": "patient/*.rs"}
         )
-        with pytest.raises(SignInError, match="patient user"):
+        with pytest.raises(SignInError, match="Walter White.s User"):
             await run_smoke(BASE, "aiofhir-smoke", "auth-code", "verifier-1")
 
 

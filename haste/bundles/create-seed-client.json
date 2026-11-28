@@ -11,12 +11,42 @@
         "grantType": [
           "client_credentials"
         ],
+        "responseTypes": "token",
         "scope": "system/*.cruds",
         "secret": "REPLACE_WITH_A_NEW_SECRET"
       },
       "request": {
         "method": "PUT",
         "url": "ClientApplication/aiofhir-seed"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "AccessPolicyV2",
+        "id": "aiofhir-seed-full-access",
+        "name": "aiofhir seed full access",
+        "description": "Everything in this project, for the client_credentials admin seed client only. Haste treats a client as a member, so without a policy it can do nothing.",
+        "engine": "full-access"
+      },
+      "request": {
+        "method": "PUT",
+        "url": "AccessPolicyV2/aiofhir-seed-full-access"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "AccessPolicyV2Assignment",
+        "id": "aiofhir-seed-full-access-assignment",
+        "accessPolicy": {
+          "reference": "AccessPolicyV2/aiofhir-seed-full-access"
+        },
+        "link": {
+          "reference": "ClientApplication/aiofhir-seed"
+        }
+      },
+      "request": {
+        "method": "PUT",
+        "url": "AccessPolicyV2Assignment/aiofhir-seed-full-access-assignment"
       }
     }
   ]

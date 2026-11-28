@@ -1,18 +1,13 @@
-"""Redaction for request traces, and opt-in logging setup for scripts.
+"""Redaction for logs and request hooks, and the ``AIOFHIR_LOG_LEVEL`` switch.
 
-The library itself only attaches a NullHandler to the ``aiofhir`` logger (see
-``aiofhir/__init__.py``). Applications own handlers and formatting. Scripts and
-examples call :func:`configure_cli_logging`, which installs one stream handler
-with an ISO 8601 timestamp and a redaction filter.
+The library attaches only a NullHandler to the ``aiofhir`` logger (see
+``aiofhir/__init__.py``). Applications own handlers and formatting; add
+:class:`RedactingFilter` to them, and keep httpx at WARNING (it logs full URLs).
 
 Environment:
 - ``AIOFHIR_LOG_LEVEL``: read on ``import aiofhir``; sets the level of the
   ``aiofhir`` logger only (see :func:`apply_env_level`).
-- ``LOG_LEVEL``: root level for :func:`configure_logging` (default ``INFO``).
 - ``LOG_UTC=1``: print timestamps in UTC instead of local time.
-
-httpx and httpcore stay at WARNING so a DEBUG run does not print Authorization
-headers.
 """
 
 from __future__ import annotations
@@ -20,7 +15,6 @@ from __future__ import annotations
 import logging
 import os
 import re
-import sys
 import warnings
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
@@ -80,7 +74,6 @@ _HIDDEN_ASSIGNMENT = re.compile(
     + "|".join(re.escape(key) for key in sorted(_HIDDEN_QUERY, key=len, reverse=True))
     + r")((?:[:.][\w\-]+)*)=([^&\s\"',;)]+)"
 )
-_HANDLER_NAME = "aiofhir-cli"
 
 
 def _hidden(key: str) -> bool:
@@ -220,37 +213,3 @@ def apply_env_level() -> None:
     handler.setFormatter(IsoFormatter(utc=os.environ.get("LOG_UTC", "") == "1"))
     handler.addFilter(RedactingFilter())
     logger.addHandler(handler)
-
-
-def configure_logging(level_name: str | None = None, *, utc: bool | None = None) -> None:
-    """Install one redacting stream handler on the root logger.
-
-    Call this from scripts only. Calling it twice replaces the handler rather
-    than adding a second one. Other handlers on the root logger are left alone.
-    """
-    raw = level_name if level_name is not None else os.environ.get("LOG_LEVEL", "INFO")
-    level = getattr(logging, raw.strip().upper(), None)
-    if not isinstance(level, int):
-        raise ValueError(raw)
-    use_utc = utc if utc is not None else os.environ.get("LOG_UTC", "") == "1"
-    root = logging.getLogger()
-    root.setLevel(level)
-    for existing in list(root.handlers):
-        if existing.get_name() == _HANDLER_NAME:
-            root.removeHandler(existing)
-    handler = logging.StreamHandler()
-    handler.set_name(_HANDLER_NAME)
-    handler.setFormatter(IsoFormatter(utc=use_utc))
-    handler.addFilter(RedactingFilter())
-    root.addHandler(handler)
-    logging.getLogger("httpx").setLevel(logging.WARNING)
-    logging.getLogger("httpcore").setLevel(logging.WARNING)
-
-
-def configure_cli_logging() -> None:
-    """Configure logging for a script. An unknown LOG_LEVEL exits."""
-    try:
-        configure_logging()
-    except ValueError as exc:
-        print(f"Set LOG_LEVEL to a logging level, not {exc}.", file=sys.stderr)
-        raise SystemExit(1) from exc

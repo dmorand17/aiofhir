@@ -92,8 +92,9 @@ holder = RefreshingToken(smart, tokens, on_refresh=save)
 
 `repr(tokens)` shows only the patient and expiry, and aiofhir's logs and errors
 never include a token. Keep tokens on your server, never in the browser. See
-[`examples/saved_session.py`](../examples/saved_session.py) for a runnable
-version that saves to a file.
+[managing tokens](tokens.md) for per-user storage, several processes and
+sign-out, and [`examples/saved_session.py`](../examples/saved_session.py) for a
+runnable version that saves to a file.
 
 ## All together
 
@@ -174,7 +175,8 @@ patient-scoped search of every type the server's CapabilityStatement supports.
 just demo        # http://localhost:8765, local only
 ```
 
-It reads `BASE` and `SMOKE_CLIENT_ID` from the repo-root `.env`, and needs a
+It reads `FHIR_BASE` (and `SMOKE_CLIENT_ID`, default `aiofhir-smoke`) from the
+repo-root `.env`, and needs a
 public SMART client whose redirect URIs include
 `http://localhost:8765/callback` (on Haste, `just seed` creates it). Set
 `DEMO_REDIRECT_URI` for another redirect, and `AIOFHIR_PROFILE` to pick a
@@ -189,7 +191,8 @@ keep tokens in your backend.
 ## More examples
 
 [`examples/`](../examples) has runnable scripts: a command-line sign-in, resuming
-a saved session with refresh, SMART Backend Services, and discovery.
+a saved session with refresh, a per-user token store, SMART Backend Services,
+and discovery.
 
 ## Logging
 
@@ -208,16 +211,14 @@ writing any logging code. It is read on `import aiofhir` and changes only the
 AIOFHIR_LOG_LEVEL=DEBUG python my_app.py
 ```
 
-Scripts can instead
-call `aiofhir.log.configure_cli_logging()`, which installs one root handler with ISO
-8601 timestamps and a redaction filter: bearer tokens, token fields, and
-`Patient/`, `User/` and `Membership/` ids are replaced, and request URLs hide
-person-identifying search values. `LOG_LEVEL` sets the level (default `INFO`)
-and `LOG_UTC=1` prints UTC times. It also keeps `httpx` at `WARNING`, because
-httpx logs full URLs.
+`LOG_UTC=1` prints the fallback's timestamps in UTC. aiofhir never configures
+the root logger, other libraries' loggers, or your handlers.
 
-In an application with its own logging setup, add the filter to each handler
-that writes text. It redacts the message, the traceback and `stack_info`:
+In an application with its own logging setup, add the redaction filter to each
+handler that writes text. It replaces bearer tokens, token fields, and
+`Patient/`, `User/` and `Membership/` ids, and hides person-identifying search
+values in request URLs, in the message, the traceback and `stack_info`. Keep
+`httpx` at `WARNING`, because httpx logs full URLs:
 
 ```python
 import logging

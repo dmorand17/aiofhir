@@ -14,15 +14,27 @@ with `just seed` and `just smoke`, or `uv run python -m haste.seed` and
 | `bundles/` | Bundles you post yourself (see *Posting a bundle*): the admin seed client, `client-app`, the Walter White patient, and a seed cleanup |
 | `post_bundle.py` | `just post-bundle PATH`: posts a bundle file as it is and checks every entry succeeded |
 | `synthea-data/` | Practitioner and hospital bundles the seed loads (`SYNTHEA_DIR`) |
-| `.env.example` | Variables the scripts read. Copy it to the repo-root `.env`, the only `.env` they load; the seed writes new values there too. A leftover `haste/.env` is ignored, with a warning. |
+
+The scripts read the repo-root `.env`; copy [`.env.example`](../.env.example) to
+start one (`cp .env.example .env`). The seed writes new values there too. A
+leftover `haste/.env` is ignored, with a warning.
 
 Unit tests are in `tests/haste/`. The opt-in live check is `tests/live/test_haste.py`.
 
 ## Seeding
 
-`haste/seed.py` (`just seed`) needs an admin access token. When `HASTE_TOKEN` is
-unset, it asks the token endpoint for one with the `client_credentials` grant: no
-browser, no user. The token stays in memory unless `SAVE_HASTE_TOKEN=1`.
+`haste/seed.py` (`just seed`) loads the Synthea provider bundles from
+`synthea-data/`, makes the public `aiofhir-smoke` client, and posts the test
+patient, Walter White (`bundles/walter-white.json`), linked to his Haste User:
+
+```bash
+SEED_USER_ID=<Walter's User id> just seed
+```
+
+It needs an admin access token. When `HASTE_TOKEN` is unset, it asks the token
+endpoint for one with the `client_credentials` grant: no browser, no user. The
+token stays in memory unless `SAVE_HASTE_TOKEN=1`. Every write is a PUT by a
+fixed id or uses `ifNoneExist`, so running it again is safe.
 
 ### Clients and secrets
 
@@ -31,7 +43,7 @@ through is public and relies on PKCE.
 
 | Client | Grant | Secret | Used by |
 |---|---|---|---|
-| `aiofhir-seed` | `client_credentials`, `system/*.cruds` | yes, in `.env` as `CLIENT_SECRET` | `just seed`, `just seed-cleanup`, `just check-policy` |
+| `aiofhir-seed` | `client_credentials`, `system/*.cruds` | yes, in `.env` as `SEED_CLIENT_SECRET` | `just seed`, `just seed-cleanup`, `just check-policy` |
 | `aiofhir-smoke` | `authorization_code`, `refresh_token` | no | `just smoke`, `just demo`, the live tests |
 | `client-app` | `authorization_code`, `refresh_token` | no | your app (see below) |
 
@@ -40,13 +52,16 @@ through is public and relies on PKCE.
 Do this once, before `just seed`. The seed cannot create the client it signs in
 with, so you post `bundles/create-seed-client.json` yourself. It registers
 `aiofhir-seed` for `client_credentials` only, with the scope `system/*.cruds`:
-nobody can sign in to it in a browser.
+nobody can sign in to it in a browser. Haste treats a client as a `member`, and
+access policies apply to every member, so the bundle also assigns the client a
+`full-access` policy (`AccessPolicyV2/aiofhir-seed-full-access`). Without it,
+every request but `/metadata` is denied with "No policy has granted access".
 
 1. Make a secret and save it to `.env` first, so it cannot be lost:
 
    ```bash
    secret=$(openssl rand -hex 32)
-   printf 'CLIENT_ID=aiofhir-seed\nCLIENT_SECRET=%s\n' "$secret" >> .env
+   printf 'SEED_CLIENT_SECRET=%s\n' "$secret" >> .env
    ```
 
 2. Copy the bundle and put the secret in the copy. Copies named `*.local.json`
@@ -67,8 +82,8 @@ nobody can sign in to it in a browser.
    Or with curl (see *Posting a bundle* below to check the response):
 
    ```bash
-   source .env                                   # BASE
-   curl -sS -X POST "$BASE" \
+   source .env                                   # FHIR_BASE
+   curl -sS -X POST "$FHIR_BASE" \
      -H "Authorization: Bearer <admin token>" \
      -H "Content-Type: application/fhir+json" \
      --data-binary @haste/bundles/create-seed-client.local.json
@@ -80,7 +95,7 @@ From then on `just seed`, `just check-policy` and `just post-bundle` get their
 admin token from this client (`SCOPE` overrides the requested scope).
 
 To remove the client, run `just seed-cleanup` (it deletes
-`ClientApplication/aiofhir-seed`), then delete `CLIENT_SECRET` from `.env`. To
+`ClientApplication/aiofhir-seed`), then delete `SEED_CLIENT_SECRET` from `.env`. To
 seed again later, repeat the steps above with a new secret.
 
 ### Posting a bundle
@@ -102,8 +117,8 @@ yourself: it is a `transaction-response` (or `batch-response`) Bundle, and every
 `entry.response.status` should be `200 OK` or `201 Created`.
 
 ```bash
-source .env                                     # BASE and HASTE_TOKEN
-curl -sS -X POST "$BASE" \
+source .env                                     # FHIR_BASE and HASTE_TOKEN
+curl -sS -X POST "$FHIR_BASE" \
   -H "Authorization: Bearer $HASTE_TOKEN" \
   -H "Content-Type: application/fhir+json" \
   --data-binary @haste/bundles/<file>.json
@@ -131,7 +146,7 @@ Then give your app these settings:
 
 | Setting | Value |
 | --- | --- |
-| FHIR base | `$BASE` |
+| FHIR base | `$FHIR_BASE` |
 | Client id | `client-app` |
 | Client secret | none: leave `client_secret` unset |
 | Redirect URI | `http://localhost:8000/callback` |
@@ -144,125 +159,87 @@ To try the client before your app exists, run the command-line example on the
 same redirect URI (nothing else may be listening on port 8000):
 
 ```bash
-source .env                                     # BASE
-BASE="$BASE" CLIENT_ID=client-app REDIRECT_URI=http://localhost:8000/callback \
+source .env                                     # FHIR_BASE
+FHIR_BASE="$FHIR_BASE" CLIENT_ID=client-app REDIRECT_URI=http://localhost:8000/callback \
   uv run python examples/standalone_launch.py
 ```
 
-Sign in as a `member` patient user: the seed patient user, or Walter White
-below. Each patient's read policy is assigned to their Membership, so it applies
-to tokens from this client too. The seed patient also needs
-`SEED_ALLOW_SEARCH=1` on the seed for searches (see *Searches* below). To remove
-the client, delete `ClientApplication/client-app` with an admin token.
+Sign in as Walter's User (below). His read policy is assigned to his
+Membership, so it applies to tokens from this client too. To remove the client,
+delete `ClientApplication/client-app` with an admin token.
 
-### A second test patient: Walter White
+### The test patient: Walter White
 
-`bundles/create-walter-white.json` adds a second, fictional patient for
-testing. It is one transaction, so it applies completely or not at all:
+`bundles/walter-white.json` is the one test patient, a fictional Walter White.
+It is one transaction, so it applies completely or not at all, and every entry
+is a PUT by a fixed id:
 
-- `Patient/walter-white`.
-- Prescriptions in each common shape: Metformin (inline), Lisinopril (contained)
-  and Atorvastatin (a referenced `Medication`), each with a dose, plus a stopped
-  Amoxicillin.
-- Appointments: booked and pending visits on 2026-12-03, 2026-12-15 and
-  2027-01-12, a cancelled one and a past one. The dates are fixed, so edit them
-  once they pass.
-- `Membership/walter-white-membership`, linking a Haste User to Walter, and the
-  read policy `AccessPolicyV2/walter-white-read` pinned to `Patient/walter-white`,
-  with its assignment. It is a separate policy, so the seed patient's
-  `aiofhir-seed-patient-read` is untouched. It allows searches by type, like
-  `SEED_ALLOW_SEARCH=1` (see *Searches* below for what that trades off).
+- `Patient/walter-white`;
+- his chart: medication requests in every shape (inline, contained, a referenced
+  `Medication`; active, stopped and completed), appointments (booked, pending,
+  cancelled, missed and past), conditions (one resolved), an allergy, labs,
+  vitals, immunizations, encounters, procedures and a visit note. The dates are
+  fixed, so the "upcoming" appointments eventually lie in the past;
+- the read policy `AccessPolicyV2/walter-white-read`, the
+  `Membership/walter-white-membership` that links his Haste User to him, and the
+  assignment of the policy to that Membership. The Membership is what puts his
+  patient id in his sign-in token.
 
-To use it:
+To set him up:
 
-1. In the Haste admin console, invite a **new** User for Walter with the `member`
-   role, and accept the email. Do not reuse a User that already has a Membership
-   in the project, such as the seed patient user.
-2. Copy the bundle to `create-walter-white.local.json`, replace
-   `REPLACE_WITH_USER_ID` with that User's id, and post the copy (see
-   *Posting a bundle*):
-
-   ```bash
-   just post-bundle haste/bundles/create-walter-white.local.json
-   ```
-
+1. In the Haste admin console, invite a **new** User for Walter with the
+   **`member`** role, and accept the email. Do not reuse a User that already has
+   a Membership in the project. Haste issues `patient/*` scopes and the patient
+   launch context only to `member` users; for an `owner` it drops them silently.
+2. Set `SEED_USER_ID` to that User's id (in `.env`), and run `just seed`. It puts
+   the id in place of `REPLACE_WITH_USER_ID` and posts the bundle. To post it
+   by hand instead, fill in a `walter-white.local.json` copy (see *Posting a
+   bundle*).
 3. Sign in as that User through any client: `client-app` (your app, or
    `examples/standalone_launch.py` as above), the Streamlit demo, or
    `just smoke`. The token's patient is `walter-white`.
 
-### The patient user
+To add data, add entries to the bundle and run `just seed` again. A resource
+type outside his policy is denied to him until the policy lists it.
 
-Haste keeps `User` resources in the tenant's `system` project
-(`/w/{tenant}/system/api/v1/fhir/User`), not in the project's FHIR base. The
-`Membership` that links a User to a `Patient` lives in the project. A User an
-admin creates for someone else is an **invitation**: the person must accept the
-email before they can sign in.
+### Walter's access policy
 
-Set `SEED_USER_EMAIL` to an address you can read (for example a `+patient`
-alias). The seed then:
-
-1. finds that User in the system project, or invites it (`role: member`);
-2. creates or relinks its `Membership` to the seed Patient;
-3. writes the `aiofhir-seed-patient-read` `AccessPolicyV2` and assigns it to
-   that Membership.
-
-The policy is pinned to the seed Patient id. Haste evaluates it on every
-request the member makes, whatever the token's SMART scope, so it does not rely
-on the client asking for `patient/` scopes. It grants only:
+Haste evaluates the policy on every request Walter makes, whatever the token's
+SMART scope, so it does not rely on the client asking for `patient/` scopes. It
+grants:
 
 - `GET metadata`;
-- `GET Patient/{id}` and `GET Patient?_id={id}` for the seed patient;
-- reads of `Observation`, `Condition`, `MedicationRequest`, `AllergyIntolerance`
-  and `Appointment` whose stored `subject`, `patient` or `participant.actor`
-  is that Patient;
-- `GET Medication/{id}` (reference data a MedicationRequest points to).
+- `GET Patient/walter-white`;
+- reads by id of his chart types (`Observation`, `Condition`,
+  `MedicationRequest`, `Encounter`, `Procedure`, `DocumentReference`,
+  `AllergyIntolerance`, `Immunization`, `Appointment`) whose stored `subject`,
+  `patient` or `participant.actor` is `Patient/walter-white`;
+- `GET Medication/{id}` (reference data a MedicationRequest points to);
+- type searches of `Patient` and those chart types, whatever the parameters.
 
-Everything else is denied: other patients, every search, every `_history`,
-compartment URLs, operations, batch and transaction, and all writes.
+Everything else is denied: other patients' reads, every other type, every
+`_history`, compartment URLs, operations, batch and transaction, and all writes.
 `just check-policy` verifies it against the server (below).
 
-### Searches: `SEED_ALLOW_SEARCH=1`
+**Searches cannot be pinned to Walter.** Haste's policy engine cannot see search
+parameters: `%request.parameters` is always empty in a policy expression
+(HasteHealth `fhir-client/src/url.rs`, `ParsedParameters::flatten`). A
+compartment URL and `$everything` don't expose the patient id either. So the
+policy can allow a search *type* or deny it, nothing finer, and only the token
+confines a search:
 
-Haste's policy engine cannot see search parameters: `%request.parameters` is
-always empty in a policy expression (HasteHealth `fhir-client/src/url.rs`,
-`ParsedParameters::flatten`). A compartment URL and `$everything` don't expose
-the patient id either. So a policy can allow a search *type* or deny it, but it
-can't limit a search to one patient.
+- a `patient/` token (`aiofhir-smoke`, `client-app`) is safe. Haste filters every
+  search to his compartment;
+- a `user/` or `system/` token he obtains is not. One way to get one is signing
+  in to Haste's built-in `admin-app` client. With such a token, he could search
+  other patients' records of those types. Reads by id stay pinned.
 
-`search_raw` and `just smoke` need searches. `SEED_ALLOW_SEARCH=1 just seed`
-adds a rule that allows type searches of `Patient` and the five types above,
-whatever the parameters. Then only the token confines them:
-
-- a `patient/` token (`aiofhir-smoke`) is safe. Haste filters
-  every search to the patient's compartment;
-- a `user/` or `system/` token the patient obtains is not. One way to get one is
-  signing in to Haste's built-in `admin-app` client. With such a token, the
-  patient can search other patients' records of those six types. Reads by id
-  stay pinned.
-
-`just check-policy` reads the stored policy and adjusts. The searches it can't
-confine are marked `GAP`. Keep `SEED_ALLOW_SEARCH` set the same way for
-`AIOFHIR_LIVE=1 just test tests/live`.
-
-If the admin token cannot write the system project, the seed stops with a
-message: set `SYSTEM_TOKEN` to a token for the system project, or invite the
-user in the Haste admin console and set `SEED_USER_ID`. Without either
-variable, no Membership is written.
-
-```bash
-SEED_USER_EMAIL=you+patient@example.com just seed
-```
-
-On the hosted tenant the admin token cannot read or write the `system` project
-(401). Invite the user in the Haste admin console with the **`member`** role,
-accept the email, and set `SEED_USER_ID` to that User's id. Haste issues
-`patient/*` scopes and the `patient` launch context only to `member` users. For
-an `owner` it silently drops them, and the token comes back without a patient.
+`just check-policy` marks the searches it cannot confine as `GAP`.
 
 ## Smoke test
 
 `haste/smoke.py` (`just smoke`) signs in with the public `aiofhir-smoke` client
-the seed created (`SMOKE_CLIENT_ID`, no secret), not the admin `CLIENT_ID`. The
+the seed created (`SMOKE_CLIENT_ID`, no secret), not the admin seed client. The
 seed makes an `aiofhir-smoke` left over from older runs public, too.
 Sign in **as the patient user** in a private window; an admin session has no
 patient and the token comes back without one. `SMOKE_NO_BROWSER=1` prints the
@@ -274,7 +251,7 @@ just smoke
 
 ## Live tests
 
-`tests/live/test_haste.py` needs a token that is bound to the seeded patient.
+`tests/live/test_haste.py` needs a token that is bound to Walter.
 `SAVE_TOKENS=1 just smoke` writes that `TokenSet` to `haste/.tokens.json`. The
 file is gitignored and mode 600, and it is rewritten after each refresh so the
 rotated refresh token is kept. Then run:
@@ -286,29 +263,32 @@ AIOFHIR_LIVE=1 just test tests/live
 The live tests check that:
 
 - the token response names a patient;
-- every patient-searchable type returns only that patient's resources;
+- every patient-searchable type returns only Walter's resources, and his chart
+  types are not denied;
 - paging with `_count=1` follows `next` links and stops.
 
 Delete `haste/.tokens.json` when you are done.
 
-## Checking the patient access policy
+## Checking Walter's access policy
 
 ```bash
 just check-policy             # no patient sign-in, nothing written
 ```
 
-`just check-policy` needs `BASE`, `PATIENT_ID`, `SEED_USER_ID` and an admin
-token (`HASTE_TOKEN`, or the seed client's `CLIENT_ID`/`CLIENT_SECRET`). It
+`just check-policy` needs `FHIR_BASE`, `SEED_USER_ID` (Walter's User) and an
+admin token (`HASTE_TOKEN`, or the seed client's `SEED_CLIENT_SECRET`). It
 
 1. asks the token endpoint for an `aiofhir-seed` token without a secret, which
    must fail with `invalid_client`;
-2. runs about 45 requests through `AccessPolicyV2/aiofhir-seed-patient-read/$evaluate-policy`
-   as the patient User. Haste only evaluates them, so the write cases are safe.
+2. runs about 80 requests through `AccessPolicyV2/walter-white-read/$evaluate-policy`
+   as Walter's User: a read of every resource in his bundle, his own searches,
+   and the requests he must not get. Haste only evaluates them, so the write
+   cases are safe.
 
-To send the read cases for real with the patient's own token, run
-`SAVE_TOKENS=1 just smoke` as the patient, then
+To send the read cases for real with Walter's own token, run
+`SAVE_TOKENS=1 just smoke` as Walter, then
 `AIOFHIR_LIVE=1 just test tests/live/test_haste_policy.py`. A denied case must
-come back 401/403, or hold nothing but the patient's own data.
+come back 401/403, or hold nothing but Walter's own data.
 
 Access tokens carry the policy *version* they were issued with. After a seed
 changes the policy, sign in again (delete `haste/.tokens.json` and rerun
@@ -321,7 +301,7 @@ changes the policy, sign in again (delete `haste/.tokens.json` and rerun
 | Command | Sign in as |
 |---|---|
 | `just seed`, `just seed-cleanup`, `just check-policy` | Nobody: the seed client's `client_credentials` token |
-| `just smoke`, `just demo`, `client-app` | The patient user (`SEED_USER_EMAIL` / `SEED_USER_ID`, or Walter White) |
+| `just smoke`, `just demo`, `client-app` | Walter White's User (`SEED_USER_ID`) |
 
 ### Use a fresh browser profile for the patient
 
@@ -355,8 +335,8 @@ session: remove it, and the seed gets a new admin token from its client.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `Haste rejected the admin token (401)` | `HASTE_TOKEN` in `.env` has expired | Delete the `HASTE_TOKEN` line and run again |
-| `Token request failed (401): invalid_client` | `CLIENT_SECRET` does not match `aiofhir-seed` | Post `create-seed-client.json` again with a new secret |
-| `just smoke` or the live search tests get 403 on searches | The policy was seeded without searches | `SEED_ALLOW_SEARCH=1 just seed` (read the risk under *Searches*) |
+| `Token request failed (401): invalid_client` | `SEED_CLIENT_SECRET` does not match `aiofhir-seed` | Post `create-seed-client.json` again with a new secret |
+| `just smoke` says every search is denied | Signed in as a User without Walter's Membership, or the seed has not run | Run `just seed`, then sign in as Walter's User in a fresh browser profile |
 | `bundle post failed (403)` | `HASTE_TOKEN` belongs to the wrong account (usually the patient), or the seed client's token cannot write that resource | Delete `HASTE_TOKEN` and run again; check the client's scope |
 | `haste/.env is ignored` warning | Leftover from older versions | Move its values to the repo-root `.env`, then delete it |
 
@@ -365,9 +345,9 @@ Delete `HASTE_TOKEN` from `.env` when you are done seeding.
 ### A full live run, in order
 
 ```bash
-SAVE_HASTE_TOKEN=1 just seed                   # seed client; add SEED_ALLOW_SEARCH=1 for smoke
-just check-policy                              # needs PATIENT_ID and SEED_USER_ID
-rm -f haste/.tokens.json && SAVE_TOKENS=1 just smoke   # sign in as the patient
+just seed                                      # needs SEED_USER_ID (Walter's User)
+just check-policy
+rm -f haste/.tokens.json && SAVE_TOKENS=1 just smoke   # sign in as Walter
 AIOFHIR_LIVE=1 just test tests/live
 rm -f haste/.tokens.json                       # then remove HASTE_TOKEN from .env
 ```

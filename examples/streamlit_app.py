@@ -2,7 +2,7 @@
 
 Run it with `just demo` (Streamlit on port 8765). It reads the repo-root .env:
 
-- BASE: the FHIR base URL.
+- FHIR_BASE: the FHIR base URL.
 - SMOKE_CLIENT_ID (default aiofhir-smoke): a public SMART client (no secret)
   whose redirect URIs include DEMO_REDIRECT_URI. `just seed` creates this client
   on Haste with http://localhost:8765/callback, the default here.
@@ -71,9 +71,9 @@ def profile_name(base: str, configured: str | None) -> str:
 
 
 def smart_client() -> SmartClient:
-    base = os.environ.get("BASE", "").strip()
+    base = os.environ.get("FHIR_BASE", "").strip()
     if not base:
-        st.error("Set BASE in the repo-root .env to a FHIR base URL.")
+        st.error("Set FHIR_BASE in the repo-root .env to a FHIR base URL.")
         st.stop()
     name = profile_name(base, os.environ.get("AIOFHIR_PROFILE", "").strip() or None)
     if name not in PROFILES:
@@ -98,7 +98,7 @@ pending_sign_ins: Callable[[], dict[str, Pending]] = st.cache_resource(_new_pend
 
 async def read_patient_record(
     smart: SmartClient, tokens: TokenSet
-) -> tuple[dict[str, Any] | None, dict[str, SearchResult]]:
+) -> tuple[dict[str, Any] | None, dict[str, SearchResult | None]]:
     """The Patient resource and a search of every type the server can scope to the patient."""
 
     async def keep(refreshed: TokenSet) -> None:
@@ -111,8 +111,15 @@ async def read_patient_record(
         # search_raw forces `_id` to the token's patient: the app cannot ask for anyone else.
         found = await record.search_raw("Patient")
         patient = found.resources[0] if found.resources else None
-        types = sorted(await record.searchable_types() - {"Patient"})
-        return patient, {name: await record.search_raw(name) for name in types}
+        results: dict[str, SearchResult | None] = {}
+        for name in sorted(await record.searchable_types() - {"Patient"}):
+            try:
+                results[name] = await record.search_raw(name)
+            except FhirError as exc:
+                if exc.status != 403:
+                    raise
+                results[name] = None  # the server's access policy denies it
+        return patient, results
 
 
 async def try_another_patient(
@@ -290,8 +297,11 @@ def show_record(smart: SmartClient, tokens: TokenSet) -> None:
                 st.error(f"Reading the record failed: {exc}")
                 return
         show_patient(st.session_state.get("patient"))
-        results: dict[str, SearchResult] = st.session_state["results"]
-        counts = {name: len(result.resources) for name, result in results.items()}
+        results: dict[str, SearchResult | None] = st.session_state["results"]
+        counts = {
+            name: "denied" if result is None else str(len(result.resources))
+            for name, result in results.items()
+        }
         name = st.selectbox(
             "Resource type", list(results), format_func=lambda n: f"{n} ({counts[n]})"
         )
@@ -333,7 +343,10 @@ def show_patient(patient: dict[str, Any] | None) -> None:
         st.json(patient)
 
 
-def show_result(result: SearchResult) -> None:
+def show_result(result: SearchResult | None) -> None:
+    if result is None:
+        st.warning("The server's access policy does not allow this search for you.")
+        return
     if not result.resources:
         st.info("Nothing found.")
     else:

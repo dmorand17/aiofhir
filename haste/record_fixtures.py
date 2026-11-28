@@ -60,10 +60,10 @@ def deidentify(body: Any, patient_id: str) -> str:
 
 async def _main() -> None:
     start_script()
-    base = os.environ.get("BASE", "").strip().rstrip("/")
+    base = os.environ.get("FHIR_BASE", "").strip().rstrip("/")
     path = _ROOT / "haste" / ".tokens.json"
     if not base or not path.exists():
-        print("Set BASE and run SAVE_TOKENS=1 just smoke first.", file=sys.stderr)
+        print("Set FHIR_BASE and run SAVE_TOKENS=1 just smoke first.", file=sys.stderr)
         raise SystemExit(1)
     tokens = load_tokens(path)
     if not tokens.patient:

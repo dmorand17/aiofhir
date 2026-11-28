@@ -67,6 +67,7 @@ pip install "aiofhir[jwt] @ git+https://github.com/dmorand17/aiofhir@v0.1.0"
 | --- | --- |
 | [Getting started](https://github.com/dmorand17/aiofhir/blob/main/docs/getting-started.md) | A first sign-in and patient-scoped search, step by step |
 | [Sign-in and state handling](https://github.com/dmorand17/aiofhir/blob/main/docs/sign-in.md) | Standalone and EHR launch, state and PKCE, tokens and refresh, backend services |
+| [Managing tokens](https://github.com/dmorand17/aiofhir/blob/main/docs/tokens.md) | Where tokens live, a token provider backed by your store, several processes, sign-out, backend tokens |
 | [Search and the FHIR client](https://github.com/dmorand17/aiofhir/blob/main/docs/search.md) | Patient-scoped search, the FHIR client, and the CapabilityStatement helpers |
 | [Server profiles](https://github.com/dmorand17/aiofhir/blob/main/docs/profiles.md) | Haste Health, Epic, Oracle Health (Cerner) and generic servers; how scopes are chosen |
 | [Examples](https://github.com/dmorand17/aiofhir/tree/main/examples) | Runnable scripts: command-line sign-in, resuming a saved session, backend services, discovery |
@@ -79,7 +80,7 @@ for the seed and smoke scripts.
 
 - The core library never stores tokens, and tokens never appear in `repr()`.
   Saving the `TokenSet` (and every refreshed one, through `on_refresh`) is the
-  app's job; see [where tokens live](https://github.com/dmorand17/aiofhir/blob/main/docs/getting-started.md#where-tokens-live).
+  app's job; see [managing tokens](https://github.com/dmorand17/aiofhir/blob/main/docs/tokens.md).
 - Its own log lines and `FhirError` messages are redacted: tokens, person
   references and person-identifying search values are replaced. The raw
   OperationOutcome is on `FhirError.outcome`; it can hold PHI, so do not log it.
@@ -100,6 +101,7 @@ You need [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/).
 ```bash
 git clone https://github.com/dmorand17/aiofhir && cd aiofhir
 just sync       # install the project, all extras and the dev tools from uv.lock
+cp .env.example .env   # settings for the demo, discover and the Haste tooling
 just check      # what CI runs: sync, lint, format check, mypy strict, pytest
 ```
 
@@ -112,7 +114,7 @@ Run `just` with no arguments to list every recipe.
 | `just fmt` / `just fix` | format with ruff / apply ruff autofixes and format |
 | `just typecheck` | mypy strict over `src`, `tests`, `examples` and `haste` |
 | `just lock` | refresh `uv.lock` after changing dependencies |
-| `just discover` | print a server's SMART endpoints, its resource types and the scope aiofhir would request, for `BASE` |
+| `just discover` | print a server's SMART endpoints, its resource types and the scope aiofhir would request, for `FHIR_BASE` |
 | `just demo` | a Streamlit app that signs in and searches each supported type; see [getting started](https://github.com/dmorand17/aiofhir/blob/main/docs/getting-started.md#try-it-in-streamlit) |
 
 ### Live tests against Haste Health
@@ -123,10 +125,10 @@ covers setup.
 
 | Recipe | What it does |
 | --- | --- |
-| `just seed` | create or update the seed patient, chart, smoke client and access policy (`SEED_ALLOW_SEARCH=1` for searches) |
+| `just seed` | load the provider bundles, the public smoke client, and the test patient Walter White (`SEED_USER_ID` is his Haste User) |
 | `just smoke` | sign in as the patient in a browser and search each supported type; `SAVE_TOKENS=1` saves the token for the live tests |
 | `AIOFHIR_LIVE=1 just test tests/live` | the live checks, using the saved token |
-| `just check-policy` | check the seed patient's access policy through `$evaluate-policy`, and that the seed client needs its secret |
+| `just check-policy` | check Walter's access policy through `$evaluate-policy`, and that the seed client needs its secret |
 | `just post-bundle PATH` | post a bundle file (for example from `haste/bundles/`) as it is, and check every entry succeeded |
 | `just seed-cleanup` | delete the admin seed client |
 

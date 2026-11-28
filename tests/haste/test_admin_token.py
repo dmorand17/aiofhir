@@ -7,7 +7,7 @@ import pytest
 import respx
 
 from haste import seed
-from haste.policy_check import evaluate_case, find_appointment, policy_cases
+from haste.policy_check import evaluate_case, policy_cases, policy_exists
 from haste.seeding import (
     SEED_CLIENT_ID,
     AdminTokenError,
@@ -58,16 +58,16 @@ async def test_seed_client_helpers_explain_a_401() -> None:
 
 
 async def test_policy_check_helpers_explain_a_401() -> None:
-    case = policy_cases("p1", other_observation=None, appointment_id=None)[0]
+    case = policy_cases()[0]
     with respx.mock as mock:
         mock.post(url__regex=r".*\$evaluate-policy$").respond(401)
-        mock.get(f"{BASE}/Appointment").respond(401)
+        mock.get(url__regex=r".*/AccessPolicyV2/.+").respond(401)
         async with httpx.AsyncClient() as http:
             with pytest.raises(AdminTokenError) as exc:
                 await evaluate_case(http, BASE, TOKEN, user_id="u1", case=case)
             _assert_helpful(exc)
             with pytest.raises(AdminTokenError):
-                await find_appointment(http, BASE, TOKEN, "p1")
+                await policy_exists(http, BASE, TOKEN)
 
 
 def test_raise_if_token_rejected_ignores_other_statuses() -> None:

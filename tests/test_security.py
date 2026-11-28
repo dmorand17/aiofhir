@@ -16,7 +16,6 @@ from aiofhir import FhirClient, PatientRecord
 from aiofhir.log import (
     IsoFormatter,
     RedactingFilter,
-    configure_logging,
     redact_params,
     redact_url,
 )
@@ -212,23 +211,6 @@ def test_library_attaches_only_a_null_handler() -> None:
     assert handlers and all(isinstance(h, logging.NullHandler) for h in handlers)
 
 
-def test_configure_logging_installs_one_redacting_iso_handler() -> None:
-    root = logging.getLogger()
-    saved_level, saved_handlers = root.level, list(root.handlers)
-    try:
-        configure_logging("INFO")
-        configure_logging("DEBUG")
-        ours = [h for h in root.handlers if h.get_name() == "aiofhir-cli"]
-        assert len(ours) == 1
-        assert isinstance(ours[0].formatter, IsoFormatter)
-        assert any(isinstance(f, RedactingFilter) for f in ours[0].filters)
-    finally:
-        for handler in list(root.handlers):
-            if handler not in saved_handlers:
-                root.removeHandler(handler)
-        root.setLevel(saved_level)
-
-
 # S6: env files that hold secrets are owner-only.
 def test_save_env_value_makes_the_file_owner_only(tmp_path: Path) -> None:
     from haste.login import save_env_value
@@ -236,5 +218,5 @@ def test_save_env_value_makes_the_file_owner_only(tmp_path: Path) -> None:
     env_file = tmp_path / ".env"
     env_file.write_text("BASE=x\n")
     env_file.chmod(0o644)
-    save_env_value(env_file, "CLIENT_SECRET", "s3cret")
+    save_env_value(env_file, "SEED_CLIENT_SECRET", "s3cret")
     assert stat.S_IMODE(env_file.stat().st_mode) == 0o600

@@ -9,7 +9,8 @@ are never printed.
 | [`discover.py`](discover.py) | Discovery: the SMART endpoints, the CapabilityStatement's resource types, and the scope aiofhir would request |
 | [`standalone_launch.py`](standalone_launch.py) | A standalone patient sign-in from the command line (PKCE, `state`, a localhost callback), then a count of the patient's resources by type |
 | [`saved_session.py`](saved_session.py) | Resuming a saved session: refresh, saving rotated tokens, and `AuthExpired` |
-| [`backend_services.py`](backend_services.py) | SMART Backend Services: a `client_credentials` token with a client secret or `private_key_jwt`, and a system-level search |
+| [`token_store.py`](token_store.py) | Per-user tokens in your own store (SQLite here): a `TokenProvider` that refreshes safely across processes, sign-out, and `AuthExpired` |
+| [`backend_services.py`](backend_services.py) | SMART Backend Services: `ClientCredentialsToken` with a client secret or `private_key_jwt`, and a system-level search |
 | [`streamlit_app.py`](streamlit_app.py) | A browser app with sign-in, every patient-searchable type, and an attempt to open another patient |
 
 Run them from the repo root after `just sync`, or anywhere `aiofhir` is installed.
@@ -30,7 +31,7 @@ Register a SMART app on the server:
 ## Sign in, then resume
 
 ```bash
-export BASE=https://fhir.example.org/r4 CLIENT_ID=my-app
+export FHIR_BASE=https://fhir.example.org/r4 CLIENT_ID=my-app
 TOKENS_FILE=tokens.json python examples/standalone_launch.py
 TOKENS_FILE=tokens.json python examples/saved_session.py
 ```
@@ -44,10 +45,10 @@ writing each new token set back to the file. Delete the file when you are done.
 ## Backend services
 
 ```bash
-BASE=https://fhir.example.org/r4 CLIENT_ID=my-job CLIENT_SECRET=... \
+FHIR_BASE=https://fhir.example.org/r4 CLIENT_ID=my-job CLIENT_SECRET=... \
   python examples/backend_services.py
 
-BASE=... CLIENT_ID=my-job PRIVATE_KEY_FILE=key.pem KEY_ID=my-key-1 \
+FHIR_BASE=... CLIENT_ID=my-job PRIVATE_KEY_FILE=key.pem KEY_ID=my-key-1 \
   python examples/backend_services.py              # needs aiofhir[jwt]
 ```
 
@@ -57,5 +58,5 @@ one it allows. `RESOURCE` picks the type to search (default `Patient`).
 
 ## Logging
 
-The scripts call `aiofhir.log.configure_cli_logging()`: redacted log lines with
-ISO 8601 timestamps. Set `LOG_LEVEL=DEBUG` to see each request.
+The scripts set up no logging. Set `AIOFHIR_LOG_LEVEL=DEBUG` to see each request
+aiofhir makes, redacted, on stderr.

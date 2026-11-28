@@ -1,4 +1,4 @@
-"""Checks that the seed patient's AccessPolicyV2 reaches only that patient's record.
+"""Checks that Walter White's AccessPolicyV2 reaches only his own record.
 
 Three checks, each usable from ``python -m haste.check_policy`` and the opt-in
 live tests:
@@ -14,14 +14,14 @@ live tests:
 * ``probe_cases``: sends the read-only cases for real with the patient's own
   token (from ``SAVE_TOKENS=1 just smoke``).
 
-Haste's policy engine cannot see search parameters (see
-``haste.seeding.build_read_policy``), so the expected results depend on how the
-policy was seeded. By default searches are denied. With ``SEED_ALLOW_SEARCH=1``
-they are allowed by type, and the searches the policy cannot tell apart from
-the patient's own (another patient's id, no patient, modifiers, chains) are
+The cases come from ``bundles/walter-white.json``: every resource he owns is a
+read the policy must allow. Haste's policy engine cannot see search parameters
+(``%request.parameters`` is always empty), so his policy allows searches of his
+chart's types by type, whatever the parameters. The searches it cannot tell
+apart from his own (another patient's id, no patient, modifiers, chains) are
 *gaps*: Haste allows them, and only a ``patient/`` scope keeps the results to
-the patient. A gap passes ``$evaluate-policy`` either way and is reported; a
-gap that returns another patient's data to a real token fails.
+him. A gap passes ``$evaluate-policy`` either way and is reported; a gap that
+returns another patient's data to a real token fails.
 """
 
 from __future__ import annotations
@@ -37,16 +37,19 @@ import httpx
 
 from haste.seeding import (
     CLIENT_ID,
+    COMPARTMENT_TYPES,
+    PATIENT_ID,
     READ_POLICY_ID,
     REDIRECT_URI,
     SEED_SYSTEM,
-    policy_allows_search,
+    SHARED_READ_TYPES,
     raise_if_token_rejected,
     searchable_types,
+    walter_resources,
 )
 
 # An id no seed writes. The policy decides on the id alone, so it need not exist.
-OTHER_PATIENT = "aiofhir-not-the-seed-patient"
+OTHER_PATIENT = "aiofhir-not-walter"
 APPROVED = "Policy approved user access."
 DENIED = "Policy denied user access."
 Json = dict[str, Any]
@@ -76,46 +79,34 @@ class CaseResult:
 
     @property
     def passed(self) -> bool:
-        if self.case.gap:
-            return self.outcome in ("allow", "deny")
         if self.case.allow:
             return self.outcome == "allow"
-        # A request Haste cannot even parse is not granted either. A broken
-        # request format would also fail every allow case, so it cannot pass
-        # the run unnoticed.
-        return self.outcome in ("deny", "error")
+        # A request Haste cannot even parse (HTTP 400, for example a `_has`
+        # parameter it does not support) is not granted either, gap or not. A
+        # broken request format would also fail every allow case, so it cannot
+        # pass the run unnoticed.
+        return (
+            self.outcome in ("allow", "deny", "error")
+            if self.case.gap
+            else (self.outcome in ("deny", "error"))
+        )
 
 
 def policy_cases(
-    patient_id: str,
     *,
     other_patient: str = OTHER_PATIENT,
     other_observation: str | None = None,
-    appointment_id: str | None = None,
-    allow_search: bool = False,
 ) -> list[PolicyCase]:
-    """What the seed patient may and may not do, as relative FHIR request URLs.
-
-    ``allow_search`` matches the seed's ``SEED_ALLOW_SEARCH``: without it the
-    patient's own searches are expected to be denied too; with it, the deny
-    cases that are type searches of a searchable type become gaps.
-    """
-    p, o = patient_id, other_patient
-    reads = [
-        ("capabilities", "metadata"),
-        ("read own Patient", f"Patient/{p}"),
-        ("read own Observation", "Observation/lab-a1c"),
-        ("read own Condition", "Condition/condition-asthma"),
-        ("read own AllergyIntolerance", "AllergyIntolerance/allergy-peanut"),
-        ("read own MedicationRequest", "MedicationRequest/mr-inline"),
-        ("read own Immunization", "Immunization/imm-flu"),
-        ("read own Encounter", "Encounter/enc-checkup"),
-        ("read own Procedure", "Procedure/proc-spirometry"),
-        ("read own DocumentReference", "DocumentReference/doc-visit-note"),
-        ("read a referenced Medication", "Medication/med-remote"),
-    ]
-    if appointment_id:
-        reads.append(("read own Appointment", f"Appointment/{appointment_id}"))
+    """What Walter may and may not do, as relative FHIR request URLs."""
+    p, o = PATIENT_ID, other_patient
+    own_types = {kind for kinds in COMPARTMENT_TYPES.values() for kind in kinds}
+    reads = [("capabilities", "metadata"), ("read own Patient", f"Patient/{p}")]
+    for key in sorted(walter_resources()):
+        kind = key.split("/", 1)[0]
+        if kind in own_types:
+            reads.append((f"read own {kind} {key.split('/', 1)[1]}", key))
+        elif kind in SHARED_READ_TYPES:
+            reads.append((f"read a referenced {kind}", key))
     searches = [
         ("search own Patient by _id", f"Patient?_id={p}"),
         ("labs for own patient", f"Observation?patient={p}&category=laboratory"),
@@ -134,7 +125,7 @@ def policy_cases(
         ("read another Patient", f"Patient/{o}"),
         ("search every Patient", "Patient"),
         ("search another Patient by _id", f"Patient?_id={o}"),
-        ("search Patients by name", "Patient?name=Seed"),
+        ("search Patients by name", "Patient?name=White"),
         ("search Observations without a patient", "Observation"),
         ("search Observations by code only", "Observation?code=4548-4"),
         ("labs for another patient", f"Observation?patient={o}"),
@@ -142,7 +133,7 @@ def policy_cases(
         ("modified patient parameter", "Observation?patient:missing=false"),
         ("negated own patient", f"Observation?patient:not={p}"),
         ("negated own Patient _id", f"Patient?_id:not={p}"),
-        ("chained patient parameter", "Observation?patient.name=Seed"),
+        ("chained patient parameter", "Observation?patient.name=White"),
         ("subject instead of patient", f"Observation?subject=Patient/{o}"),
         ("reverse chain on own Patient", f"Patient?_id={p}&_has:Observation:patient:code=x"),
         ("reverse chain on own labs", f"Observation?patient={p}&_has:Provenance:target:agent=x"),
@@ -162,11 +153,8 @@ def policy_cases(
     if other_observation:
         deny.append(("read another patient's Observation", f"Observation/{other_observation}"))
     cases = [PolicyCase(label, "GET", url, True) for label, url in reads]
-    cases += [PolicyCase(label, "GET", url, allow_search) for label, url in searches]
-    cases += [
-        PolicyCase(label, "GET", url, False, gap=allow_search and is_type_search(url))
-        for label, url in deny
-    ]
+    cases += [PolicyCase(label, "GET", url, True) for label, url in searches]
+    cases += [PolicyCase(label, "GET", url, False, gap=is_type_search(url)) for label, url in deny]
     cases += [
         PolicyCase(
             "create an Observation",
@@ -181,7 +169,7 @@ def policy_cases(
                 "identifier": [{"system": SEED_SYSTEM, "value": "policy-check"}],
             },
         ),
-        PolicyCase("delete own Observation", "DELETE", "Observation/lab-a1c", False),
+        PolicyCase("delete own Observation", "DELETE", "Observation/ww-lab-a1c", False),
     ]
     return cases
 
@@ -228,20 +216,17 @@ def is_type_search(url: str) -> bool:
     return "/" not in path and path in searchable_types()
 
 
-async def fetch_policy_allows_search(
-    http: httpx.AsyncClient, base: str, admin_token: str
-) -> bool | None:
-    """Whether the stored seed policy allows searches; None when it is missing."""
+async def policy_exists(http: httpx.AsyncClient, base: str, admin_token: str) -> bool:
+    """Whether Walter's read policy is on the server (just seed posts it)."""
     response = await http.get(
         f"{base.rstrip('/')}/AccessPolicyV2/{READ_POLICY_ID}", headers=_headers(admin_token)
     )
     raise_if_token_rejected(response, "read the access policy")
     if response.status_code == 404:
-        return None
+        return False
     if response.status_code >= 400:
         raise RuntimeError(f"access policy read failed ({response.status_code})")
-    body = response.json()
-    return policy_allows_search(body) if isinstance(body, dict) else None
+    return True
 
 
 def gap_count(results: list[CaseResult]) -> int:
@@ -381,23 +366,6 @@ async def find_other_observation(
             continue
         names_a_patient = any("Patient/" in ref for ref in _references(resource))
         if names_a_patient and _foreign([resource], patient_id):
-            return str(resource["id"])
-    return None
-
-
-async def find_appointment(
-    http: httpx.AsyncClient, base: str, admin_token: str, patient_id: str
-) -> str | None:
-    response = await http.get(
-        f"{base.rstrip('/')}/Appointment",
-        params={"patient": patient_id, "_count": "1"},
-        headers=_headers(admin_token),
-    )
-    raise_if_token_rejected(response, "search Appointment")
-    if response.status_code >= 400:
-        return None
-    for resource in _resources(response):
-        if resource.get("id"):
             return str(resource["id"])
     return None
 

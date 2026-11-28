@@ -22,12 +22,19 @@ resource-specific record helpers are gone.
 - **Breaking:** `ServerProfile.resolve_medication`, `code_text` and
   `medication_reference_id`, which only the medication helper used.
 - **Breaking:** `aiofhir.smart.scopes.READ_RESOURCES`.
+- **Breaking:** `aiofhir.log.configure_logging` and `configure_cli_logging`.
+  aiofhir no longer offers to configure the root logger; set
+  `AIOFHIR_LOG_LEVEL`, and add `RedactingFilter` to your own handlers.
 
 ### Added
 
 - `aiofhir.capability`: `readable_types`, `patient_search_types` and
   `fetch_capability_statement` read a server's CapabilityStatement.
 - `PatientRecord.searchable_types()`: the types `search_raw` accepts.
+- `aiofhir.smart.ClientCredentialsToken`: a token provider for SMART Backend
+  Services that requests a new token before expiry and after a 401.
+- `docs/tokens.md`: managing tokens in an app (per-user storage, several
+  processes, sign-out), with `examples/token_store.py`.
 - Examples: `standalone_launch.py` (command-line sign-in), `saved_session.py`
   (resume and refresh saved tokens) and `backend_services.py`
   (`client_credentials`), with `examples/README.md`.

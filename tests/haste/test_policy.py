@@ -1,9 +1,9 @@
-"""The seed patient's AccessPolicyV2 and the admin seed client (H1)."""
+"""Walter White's AccessPolicyV2 and the admin seed client (H1)."""
 
 from __future__ import annotations
 
+import copy
 import json
-from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -28,49 +28,37 @@ from haste.policy_check import (
 from haste.policy_model import PolicyError, decide, evaluate_policy, parse_request
 from haste.seeding import (
     COMPARTMENT_TYPES,
+    PATIENT_ID,
     READ_POLICY_ID,
     SEED_CLIENT_ID,
-    build_appointments,
-    build_chart,
-    build_read_policy,
     delete_seed_client,
-    policy_allows_search,
+    read_policy,
     searchable_types,
+    walter_resources,
 )
 
-PATIENT = "pt-1"
-WHEN = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
+PATIENT = PATIENT_ID
 BASE = "https://api.haste.health/w/acme/demo/api/v1/fhir"
 TOKEN_URL = "https://api.haste.health/w/acme/demo/oidc/token"
 
 
-def _store(patient_id: str = PATIENT) -> dict[str, dict[str, Any]]:
-    """What the seed writes, plus one Observation of someone else."""
-    store: dict[str, dict[str, Any]] = {
-        f"Patient/{patient_id}": {"resourceType": "Patient", "id": patient_id},
-        "Observation/obs-other": {
-            "resourceType": "Observation",
-            "id": "obs-other",
-            "subject": {"reference": "Patient/someone-else"},
-        },
+def _store() -> dict[str, dict[str, Any]]:
+    """What Walter's bundle writes, plus one Observation of someone else."""
+    store = dict(walter_resources())
+    store["Observation/obs-other"] = {
+        "resourceType": "Observation",
+        "id": "obs-other",
+        "subject": {"reference": "Patient/someone-else"},
     }
-    for resource in build_chart(patient_id, WHEN):
-        store[f"{resource['resourceType']}/{resource['id']}"] = resource
-    for index, appointment in enumerate(build_appointments(patient_id, WHEN)):
-        store[f"Appointment/appt-{index}"] = {**appointment, "id": f"appt-{index}"}
     return store
 
 
-def _cases(*, allow_search: bool = False) -> list[PolicyCase]:
-    return policy_cases(
-        PATIENT,
-        other_observation="obs-other",
-        appointment_id="appt-1",
-        allow_search=allow_search,
-    )
+def _cases() -> list[PolicyCase]:
+    return policy_cases(other_observation="obs-other")
 
 
-MODES = pytest.mark.parametrize("allow_search", [False, True], ids=["no-search", "search"])
+def _policy() -> dict[str, Any]:
+    return copy.deepcopy(read_policy())
 
 
 def _children(policy: dict[str, Any]) -> list[dict[str, Any]]:
@@ -78,12 +66,11 @@ def _children(policy: dict[str, Any]) -> list[dict[str, Any]]:
     return list(top["rule"])
 
 
-# Policy shape
+# Policy shape (bundles/walter-white.json)
 
 
-@MODES
-def test_policy_is_one_any_rule_of_targeted_leaf_rules(allow_search: bool) -> None:
-    policy = build_read_policy(PATIENT, allow_search=allow_search)
+def test_policy_is_one_any_rule_of_targeted_leaf_rules() -> None:
+    policy = _policy()
     assert policy["id"] == READ_POLICY_ID
     assert policy["engine"] == "rule-engine"
     [top] = policy["rule"]
@@ -91,21 +78,19 @@ def test_policy_is_one_any_rule_of_targeted_leaf_rules(allow_search: bool) -> No
     # soon as a top-level rule denies, so the alternatives sit under one "any" rule.
     assert top["combineBehavior"] == "any"
     assert "condition" not in top and "target" not in top
+    names = [child["name"] for child in top["rule"]]
+    assert len(names) == len(set(names))
     for rule in top["rule"]:
         assert "rule" not in rule and "combineBehavior" not in rule
         assert rule.get("effect", "permit") == "permit"
         assert rule["condition"]["expression"]["language"] == "text/fhirpath"
-        names = [child["name"] for child in top["rule"]]
-        assert len(names) == len(set(names))
         if rule["name"] != "capabilities":
             target = rule["target"]["expression"]["expression"]
             assert target.startswith("%request.type = ")
 
 
-@MODES
-def test_policy_pins_the_patient_and_names_no_write_or_history(allow_search: bool) -> None:
-    policy = build_read_policy(PATIENT, allow_search=allow_search)
-    text = json.dumps(policy)
+def test_policy_pins_the_patient_and_names_no_write_or_history() -> None:
+    text = json.dumps(_policy())
     assert f"Patient/{PATIENT}" in text
     for request_type in (
         "create", "update", "patch", "delete", "history", "vread",
@@ -118,22 +103,19 @@ def test_policy_pins_the_patient_and_names_no_write_or_history(allow_search: boo
     assert "'system'" not in text
 
 
-def test_searches_are_only_in_the_search_mode() -> None:
-    assert not policy_allows_search(build_read_policy(PATIENT))
-    with_search = build_read_policy(PATIENT, allow_search=True)
-    assert policy_allows_search(with_search)
-    [rule] = [r for r in _children(with_search) if r["name"] == "search-by-type"]
+def test_searches_are_allowed_by_type_for_the_chart_types_only() -> None:
+    [rule] = [r for r in _children(_policy()) if r["name"] == "search-by-type"]
     assert rule["target"]["expression"]["expression"] == (
         "%request.type = 'search' and %request.resource_type.exists()"
     )
+    condition = rule["condition"]["expression"]["expression"]
     for kind in searchable_types():
-        assert f"'{kind}'" in rule["condition"]["expression"]["expression"]
-    assert "Medication'" not in rule["condition"]["expression"]["expression"]
-    assert not policy_allows_search({"rule": ["not a rule"]})
+        assert f"'{kind}'" in condition
+    assert "Medication'" not in condition
 
 
 def test_policy_reads_the_target_for_compartment_reads() -> None:
-    policy = build_read_policy(PATIENT)
+    policy = _policy()
     [attribute] = policy["attribute"]
     assert attribute["attributeId"] == "target"
     assert attribute["operation"]["type"] == "read"
@@ -148,35 +130,34 @@ def test_policy_reads_the_target_for_compartment_reads() -> None:
         assert conditions[name] == f"'Patient/{PATIENT}' in %target.{element}.reference"
 
 
-@pytest.mark.parametrize("bad", ["", "a b", "x' or true or '", "Patient/1", "a" * 65])
-def test_policy_refuses_a_patient_id_that_is_not_a_fhir_id(bad: str) -> None:
-    with pytest.raises(ValueError, match="FHIR id"):
-        build_read_policy(bad)
+def test_every_chart_resource_names_walter_by_the_element_his_policy_checks() -> None:
+    element_of = {kind: e for e, kinds in COMPARTMENT_TYPES.items() for kind in kinds}
+    for key, resource in walter_resources().items():
+        kind = key.split("/", 1)[0]
+        if kind not in element_of:
+            continue
+        value: Any = resource
+        for part in element_of[kind].split("."):
+            value = value[0][part] if isinstance(value, list) else value[part]
+        refs = [v["reference"] for v in value] if isinstance(value, list) else [value["reference"]]
+        assert f"Patient/{PATIENT}" in refs, key
 
 
 # Policy behaviour, through the rule-engine model
 
 
 @pytest.mark.parametrize("case", _cases(), ids=lambda case: case.label)
-def test_policy_grants_exactly_the_listed_cases(case: PolicyCase) -> None:
-    policy = build_read_policy(PATIENT)
-    assert not case.gap
-    assert decide(policy, case.method, case.url, _store()) is case.allow
-
-
-@pytest.mark.parametrize("case", _cases(allow_search=True), ids=lambda case: case.label)
-def test_search_mode_grants_the_listed_cases_and_shows_its_gaps(case: PolicyCase) -> None:
-    """With searches on, every type search of a searchable type is allowed: a gap."""
-    policy = build_read_policy(PATIENT, allow_search=True)
-    decided = decide(policy, case.method, case.url, _store())
+def test_policy_grants_the_listed_cases_and_shows_its_gaps(case: PolicyCase) -> None:
+    """Every type search of a searchable type is allowed: a non-own one is a gap."""
+    decided = decide(_policy(), case.method, case.url, _store())
     if case.gap:
         assert decided, "a gap the model denies means the gap list is wrong"
     else:
         assert decided is case.allow
 
 
-def test_search_mode_gaps_are_the_parameter_only_denials() -> None:
-    gaps = {case.label for case in _cases(allow_search=True) if case.gap}
+def test_the_gaps_are_the_parameter_only_denials() -> None:
+    gaps = {case.label for case in _cases() if case.gap}
     assert gaps == {
         "search every Patient",
         "search another Patient by _id",
@@ -193,11 +174,18 @@ def test_search_mode_gaps_are_the_parameter_only_denials() -> None:
         "reverse chain on own Patient",
         "reverse chain on own labs",
     }
-    assert not any(case.gap for case in _cases())
     assert is_type_search("Observation?patient=x")
     assert not is_type_search("Practitioner")
     assert not is_type_search("Patient/p/Observation")
     assert not is_type_search("?_type=Patient")
+
+
+def test_every_resource_walter_owns_is_a_read_case() -> None:
+    reads = {case.url for case in _cases() if case.allow and "?" not in case.url}
+    for key in walter_resources():
+        kind = key.split("/", 1)[0]
+        if kind in searchable_types() or kind == "Medication":
+            assert key in reads, key
 
 
 def test_the_policy_engine_cannot_see_search_parameters() -> None:
@@ -273,10 +261,12 @@ def _previous_search_rules() -> list[dict[str, Any]]:
 
 def test_the_model_reproduces_the_live_failure_of_the_previous_rules() -> None:
     """Doug's live check: own searches denied, and ?_type=Patient a target error."""
-    policy = build_read_policy(PATIENT)
-    policy["rule"][0]["rule"] = [*policy["rule"][0]["rule"], *_previous_search_rules()]
+    policy = _policy()
+    policy["rule"][0]["rule"] = [
+        r for r in policy["rule"][0]["rule"] if r["name"] != "search-by-type"
+    ] + _previous_search_rules()
     store = _store()
-    for case in _cases(allow_search=True):
+    for case in _cases():
         if case.allow and is_type_search(case.url):
             assert not decide(policy, case.method, case.url, store), case.label
     with pytest.raises(PolicyError, match="target"):
@@ -284,7 +274,7 @@ def test_the_model_reproduces_the_live_failure_of_the_previous_rules() -> None:
 
 
 def test_a_target_check_that_ignores_the_patient_leaks_another_record() -> None:
-    policy = build_read_policy(PATIENT)
+    policy = _policy()
     for rule in _children(policy):
         if rule["name"] == "read-by-subject":
             rule["condition"]["expression"]["expression"] = "%target.id.exists()"
@@ -292,23 +282,23 @@ def test_a_target_check_that_ignores_the_patient_leaks_another_record() -> None:
 
 
 def test_another_patients_policy_denies_this_patients_record() -> None:
-    policy = build_read_policy("pt-2")
+    policy = json.loads(json.dumps(read_policy()).replace(PATIENT, "pt-2"))
     store = _store()
     for case in _cases():
-        if case.read_only and case.url not in ("metadata", "Medication/med-remote"):
+        own_read = case.allow and "?" not in case.url
+        if own_read and case.url != "metadata" and not case.url.startswith("Medication/"):
             assert not decide(policy, case.method, case.url, store), case.label
 
 
 def test_a_compartment_read_of_a_missing_resource_is_denied() -> None:
-    policy = build_read_policy(PATIENT)
+    policy = _policy()
     assert not decide(policy, "GET", "Observation/does-not-exist", _store())
 
 
-@MODES
-def test_no_case_errors_in_the_model(allow_search: bool) -> None:
+def test_no_case_errors_in_the_model() -> None:
     """Every request evaluates cleanly: a deny is a decision, not a parse accident."""
-    policy = build_read_policy(PATIENT, allow_search=allow_search)
-    for case in _cases(allow_search=allow_search):
+    policy = _policy()
+    for case in _cases():
         evaluate_policy(policy, parse_request(case.method, case.url), _store())
 
 
@@ -450,7 +440,8 @@ def test_a_deny_case_passes_on_deny_or_error_and_an_allow_case_only_on_allow() -
     assert CaseResult(gap, "allow").passed
     assert CaseResult(gap, "deny").passed
     assert not CaseResult(gap, "leak").passed
-    assert not CaseResult(gap, "error").passed
+    # Haste refusing to parse the search (HTTP 400 for `_has`) grants nothing.
+    assert CaseResult(gap, "error").passed
     assert gap_count([CaseResult(gap, "allow"), CaseResult(gap, "deny")]) == 1
 
 

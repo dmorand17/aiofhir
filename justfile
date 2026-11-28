@@ -38,7 +38,7 @@ fix:
 # Run the same checks as CI: sync, lint, format, mypy, pytest.
 check: sync lint fmt-check typecheck test
 
-# Discover SMART endpoints and the derived scope for BASE.
+# Discover SMART endpoints and the derived scope for FHIR_BASE.
 discover:
     uv run python examples/discover.py
 
@@ -46,7 +46,7 @@ discover:
 seed:
     SYNTHEA_DIR="{{ env_var_or_default('SYNTHEA_DIR', 'haste/synthea-data') }}" uv run python -m haste.seed
 
-# Post a bundle file to BASE as it is, and check every entry succeeded.
+# Post a bundle file to FHIR_BASE as it is, and check every entry succeeded.
 post-bundle path:
     uv run python -m haste.post_bundle {{path}}
 

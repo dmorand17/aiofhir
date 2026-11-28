@@ -43,6 +43,23 @@ statement = await fhir.capabilities()  # the full CapabilityStatement, fetched o
 print(statement.get("software", {}).get("name"))
 ```
 
+The CapabilityStatement says what the server supports, not what this user may
+read. A server's access policy can still refuse a listed type with a 403, so
+handle it per type when you loop over them:
+
+```python
+from aiofhir.errors import FhirError
+
+for resource in sorted(await record.searchable_types()):
+    try:
+        result = await record.search_raw(resource)
+    except FhirError as exc:
+        if exc.status != 403:
+            raise
+        continue  # supported by the server, not allowed for this user
+    print(resource, len(result.resources))
+```
+
 ### Search parameters
 
 Values are strings. Pass a list to repeat a parameter, for example a date range:

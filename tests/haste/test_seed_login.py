@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 from urllib.parse import parse_qs
 
@@ -54,9 +55,9 @@ async def test_admin_token_uses_client_credentials_with_the_seed_scope(
     monkeypatch.delenv("HASTE_TOKEN", raising=False)
     monkeypatch.delenv("SCOPE", raising=False)
     monkeypatch.delenv("SAVE_HASTE_TOKEN", raising=False)
-    monkeypatch.setenv("BASE", BASE)
-    monkeypatch.setenv("CLIENT_ID", "aiofhir-seed")
-    monkeypatch.setenv("CLIENT_SECRET", "seed-secret")
+    monkeypatch.setenv("FHIR_BASE", BASE)
+    monkeypatch.delenv("SEED_CLIENT_ID", raising=False)  # defaults to aiofhir-seed
+    monkeypatch.setenv("SEED_CLIENT_SECRET", "seed-secret")
     with respx.mock:
         respx.get(f"{BASE}/.well-known/smart-configuration").respond(200, json=_config())
         token = respx.post(TOKEN).respond(
@@ -66,7 +67,8 @@ async def test_admin_token_uses_client_credentials_with_the_seed_scope(
     form = parse_qs(token.calls.last.request.content.decode())
     assert form["grant_type"] == ["client_credentials"]
     assert form["scope"] == [seed.SEED_SCOPE] == ["system/*.cruds"]
-    assert token.calls.last.request.headers["Authorization"].startswith("Basic ")
+    basic = token.calls.last.request.headers["Authorization"].removeprefix("Basic ")
+    assert base64.b64decode(basic).startswith(b"aiofhir-seed:")
 
 
 async def test_admin_token_needs_the_seed_secret(
@@ -74,11 +76,10 @@ async def test_admin_token_needs_the_seed_secret(
 ) -> None:
     monkeypatch.setattr(seed, "load_env", lambda: None)
     monkeypatch.delenv("HASTE_TOKEN", raising=False)
-    monkeypatch.setenv("CLIENT_ID", "aiofhir-seed")
-    monkeypatch.delenv("CLIENT_SECRET", raising=False)
+    monkeypatch.delenv("SEED_CLIENT_SECRET", raising=False)
     with pytest.raises(SystemExit):
         await seed.admin_token()
-    assert "CLIENT_SECRET" in capsys.readouterr().err
+    assert "SEED_CLIENT_SECRET" in capsys.readouterr().err
 
 
 async def test_a_refused_seed_secret_is_an_admin_token_error(
@@ -86,9 +87,9 @@ async def test_a_refused_seed_secret_is_an_admin_token_error(
 ) -> None:
     monkeypatch.setattr(seed, "load_env", lambda: None)
     monkeypatch.delenv("HASTE_TOKEN", raising=False)
-    monkeypatch.setenv("BASE", BASE)
-    monkeypatch.setenv("CLIENT_ID", "aiofhir-seed")
-    monkeypatch.setenv("CLIENT_SECRET", "wrong")
+    monkeypatch.setenv("FHIR_BASE", BASE)
+    monkeypatch.setenv("SEED_CLIENT_ID", "aiofhir-seed")
+    monkeypatch.setenv("SEED_CLIENT_SECRET", "wrong")
     with respx.mock:
         respx.get(f"{BASE}/.well-known/smart-configuration").respond(200, json=_config())
         respx.post(TOKEN).respond(401, json={"error": "invalid_client"})

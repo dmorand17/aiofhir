@@ -8,11 +8,12 @@ from aiofhir.smart.client import (
     parse_ehr_launch,
     verify_state,
 )
-from aiofhir.smart.tokens import RefreshingToken, TokenSet
+from aiofhir.smart.tokens import ClientCredentialsToken, RefreshingToken, TokenSet
 
 __all__ = [
     "AuthorizationRequest",
     "ClientAssertionKey",
+    "ClientCredentialsToken",
     "EhrLaunch",
     "RefreshingToken",
     "SmartClient",

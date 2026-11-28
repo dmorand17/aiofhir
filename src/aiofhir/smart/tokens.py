@@ -127,6 +127,63 @@ class RefreshingToken:
             await self._on_refresh(refreshed)
 
 
+class ClientCredentialsRequester(Protocol):
+    async def client_credentials(self, scope: str | None = None) -> TokenSet: ...
+
+
+class ClientCredentialsToken:
+    """Hands out a SMART Backend Services token, requesting a new one when it is due.
+
+    A `client_credentials` token has no refresh token, so a new token is
+    requested 60 seconds before expiry, and once after a 401. One lock keeps
+    concurrent callers to one request.
+    """
+
+    def __init__(
+        self,
+        smart: ClientCredentialsRequester,
+        scope: str | None = None,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        self._smart = smart
+        self._scope = scope
+        self._clock = clock or (lambda: datetime.now(UTC))
+        self._tokens: TokenSet | None = None
+        self._lock = asyncio.Lock()
+
+    @property
+    def tokens(self) -> TokenSet | None:
+        """The current token set, or None before the first `get()`."""
+        return self._tokens
+
+    async def get(self) -> str:
+        if not self._due():
+            assert self._tokens is not None
+            return self._tokens.access_token
+        async with self._lock:
+            if self._due():
+                await self._request()
+            assert self._tokens is not None
+            return self._tokens.access_token
+
+    async def refresh(self, stale: str | None = None) -> str:
+        """Request a new token. Pass the rejected token as `stale` (see RefreshingToken)."""
+        async with self._lock:
+            current = self._tokens
+            if current is None or stale is None or stale == current.access_token:
+                await self._request()
+            assert self._tokens is not None
+            return self._tokens.access_token
+
+    def _due(self) -> bool:
+        tokens = self._tokens
+        return tokens is None or tokens.expires_at <= self._clock() + timedelta(seconds=60)
+
+    async def _request(self) -> None:
+        logger.info("requesting a client_credentials token")
+        self._tokens = await self._smart.client_credentials(self._scope)
+
+
 def fhir_user_from_id_token(id_token: str | None) -> str | None:
     """Read the fhirUser claim without verifying the signature."""
     if not id_token or id_token.count(".") < 2:

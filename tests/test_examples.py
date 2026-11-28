@@ -81,6 +81,7 @@ async def test_standalone_launch_signs_in_and_counts_each_type() -> None:
         observations = respx.get(f"{BASE}/Observation").respond(
             200, json=_bundle({"resourceType": "Observation", "id": "o1"})
         )
+        respx.get(f"{BASE}/Immunization").respond(403)  # denied by the server's policy
         respx.get(url__regex=rf"{BASE}/(?!metadata).*").respond(200, json=_bundle())
         tokens = await example.sign_in(
             smart, lambda url: tasks.append(asyncio.create_task(browser(url)))
@@ -90,6 +91,7 @@ async def test_standalone_launch_signs_in_and_counts_each_type() -> None:
     assert b"code=the-code" in token.calls.last.request.content
     assert counts["Observation"] == (1, False)
     assert counts["Appointment"] == (0, False)
+    assert counts["Immunization"] is None
     assert "Medication" not in counts
     assert observations.calls.last.request.url.params["patient"] == "pt-1"
 
@@ -177,3 +179,90 @@ async def test_backend_services_gets_a_system_token_and_searches() -> None:
     assert search.calls.last.request.headers["Authorization"] == "Bearer system-at"
     assert search.calls.last.request.url.params["_count"] == "10"
     assert [r["id"] for r in result.resources] == ["a"]
+
+
+# token_store.py
+
+
+def _tokens(access: str, refresh: str | None, minutes: int) -> TokenSet:
+    return TokenSet(
+        access_token=access,
+        refresh_token=refresh,
+        expires_at=datetime.now(UTC) + timedelta(minutes=minutes),
+        scope="patient/*.rs offline_access",
+        patient="pt-1",
+        encounter=None,
+        need_patient_banner=None,
+        id_token=None,
+        fhir_user=None,
+    )
+
+
+class _Refresher:
+    def __init__(self, fail: bool = False) -> None:
+        self.used: list[str] = []
+        self.fail = fail
+
+    async def exchange_refresh(
+        self, refresh_token: str, scope: str, previous: TokenSet | None = None
+    ) -> TokenSet:
+        self.used.append(refresh_token)
+        if self.fail:
+            from aiofhir import AuthExpired
+
+            raise AuthExpired()
+        n = len(self.used) + 1
+        return _tokens(f"access-{n}", f"refresh-{n}", 60)
+
+
+async def test_token_store_refreshes_a_due_token_and_saves_the_rotated_set(
+    tmp_path: Path,
+) -> None:
+    example = _example("token_store")
+    store = example.TokenStore(tmp_path / "tokens.db")
+    store.save("alice", _tokens("access-1", "refresh-1", 0))
+    smart = _Refresher()
+    assert await example.StoredToken(smart, store, "alice").get() == "access-2"
+    assert smart.used == ["refresh-1"]
+    assert store.load("alice").refresh_token == "refresh-2"
+    assert await example.StoredToken(smart, store, "alice").get() == "access-2"  # not due now
+    assert smart.used == ["refresh-1"]
+
+
+async def test_token_store_reuses_a_refresh_another_process_made(tmp_path: Path) -> None:
+    example = _example("token_store")
+    path = tmp_path / "tokens.db"
+    store = example.TokenStore(path)
+    store.save("alice", _tokens("access-1", "refresh-1", 0))
+    # Another worker, with its own connection, refreshed first.
+    example.TokenStore(path).save("alice", _tokens("access-9", "refresh-9", 60))
+    smart = _Refresher()
+    assert await example.StoredToken(smart, store, "alice").refresh("access-1") == "access-9"
+    assert smart.used == []
+
+
+async def test_token_store_deletes_tokens_the_server_no_longer_accepts(tmp_path: Path) -> None:
+    from aiofhir import AuthExpired
+
+    example = _example("token_store")
+    store = example.TokenStore(tmp_path / "tokens.db")
+    store.save("alice", _tokens("access-1", "refresh-1", 0))
+    provider = example.StoredToken(_Refresher(fail=True), store, "alice")
+    for _ in range(2):  # the second call finds nothing stored
+        try:
+            await provider.get()
+        except AuthExpired:
+            pass
+        else:
+            raise AssertionError("expected AuthExpired")
+    assert store.load("alice") is None
+
+
+def test_token_store_keeps_users_apart_and_signs_out(tmp_path: Path) -> None:
+    example = _example("token_store")
+    store = example.TokenStore(tmp_path / "tokens.db")
+    store.save("alice", _tokens("a", "ra", 60))
+    store.save("bob", _tokens("b", "rb", 60))
+    store.delete("alice")
+    assert store.load("alice") is None
+    assert store.load("bob").access_token == "b"

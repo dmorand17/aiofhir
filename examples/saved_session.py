@@ -5,11 +5,11 @@ signed-in patient, and writes every refreshed token set back to the file. When
 the refresh token is no longer accepted, aiofhir raises `AuthExpired` and the
 user has to sign in again.
 
-Environment: BASE, CLIENT_ID (a public client, no secret) and TOKENS_FILE, the
+Environment: FHIR_BASE, CLIENT_ID (a public client, no secret) and TOKENS_FILE, the
 same values standalone_launch.py was run with.
 
-    TOKENS_FILE=tokens.json BASE=... CLIENT_ID=my-app python examples/standalone_launch.py
-    TOKENS_FILE=tokens.json BASE=... CLIENT_ID=my-app python examples/saved_session.py
+    TOKENS_FILE=tokens.json FHIR_BASE=... CLIENT_ID=my-app python examples/standalone_launch.py
+    TOKENS_FILE=tokens.json FHIR_BASE=... CLIENT_ID=my-app python examples/saved_session.py
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ from pathlib import Path
 from typing import Any
 
 from aiofhir import AuthExpired, FhirClient, PatientRecord
-from aiofhir.log import configure_cli_logging
 from aiofhir.smart import RefreshingToken, SmartClient, TokenSet
 
 
@@ -64,11 +63,10 @@ def display_name(patient: dict[str, Any]) -> str:
 
 
 async def main() -> None:
-    configure_cli_logging()
-    base, client_id = os.environ.get("BASE", ""), os.environ.get("CLIENT_ID", "")
+    base, client_id = os.environ.get("FHIR_BASE", ""), os.environ.get("CLIENT_ID", "")
     tokens_file = os.environ.get("TOKENS_FILE", "")
     if not base or not client_id or not tokens_file:
-        sys.exit("Set BASE, CLIENT_ID and TOKENS_FILE.")
+        sys.exit("Set FHIR_BASE, CLIENT_ID and TOKENS_FILE.")
     path = Path(tokens_file)
     if not path.exists():
         sys.exit(f"{path} does not exist. Sign in first with standalone_launch.py.")

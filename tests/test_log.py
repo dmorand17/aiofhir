@@ -8,7 +8,7 @@ import respx
 from pytest import LogCaptureFixture
 
 from aiofhir import FhirClient
-from aiofhir.log import configure_logging, redact_params, redact_url
+from aiofhir.log import redact_params, redact_url
 
 BASE = "http://fhir.example/r4"
 
@@ -24,31 +24,6 @@ def test_redact_url_hides_patient_query_values() -> None:
 def test_redact_params_hides_patient_and_keeps_other_values() -> None:
     redacted = redact_params({"patient": ["pt-secret"], "category": ["laboratory"]})
     assert redacted == {"patient": ["[redacted]"], "category": ["laboratory"]}
-
-
-def test_configure_logging_accepts_debug_and_quiets_http_libraries() -> None:
-    root = logging.getLogger()
-    httpx_logger = logging.getLogger("httpx")
-    httpcore_logger = logging.getLogger("httpcore")
-    saved = (root.level, httpx_logger.level, httpcore_logger.level)
-    try:
-        configure_logging("DEBUG")
-        assert root.level == logging.DEBUG
-        assert httpx_logger.level == logging.WARNING
-        assert httpcore_logger.level == logging.WARNING
-    finally:
-        root.setLevel(saved[0])
-        httpx_logger.setLevel(saved[1])
-        httpcore_logger.setLevel(saved[2])
-
-
-def test_configure_logging_rejects_an_unknown_level() -> None:
-    try:
-        configure_logging("loud")
-    except ValueError as exc:
-        assert "loud" in str(exc)
-    else:
-        raise AssertionError("expected ValueError")
 
 
 class _Tokens:

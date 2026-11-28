@@ -16,7 +16,7 @@ BUNDLES = Path(__file__).parents[2] / "haste" / "bundles"
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("BASE", BASE)
+    monkeypatch.setenv("FHIR_BASE", BASE)
     monkeypatch.setenv("HASTE_TOKEN", "admin-token")
     monkeypatch.setattr("haste.seed.load_env", lambda: None)
 
@@ -48,7 +48,7 @@ async def test_a_failed_entry_exits_with_the_status(tmp_path: Path) -> None:
             await post_bundle.post(path)
 
 
-@pytest.mark.parametrize("name", ["create-seed-client.json", "create-walter-white.json"])
+@pytest.mark.parametrize("name", ["create-seed-client.json", "walter-white.json"])
 async def test_a_bundle_with_a_placeholder_is_not_sent(name: str) -> None:
     with respx.mock:
         route = respx.post(BASE).respond(200, json=_response())
