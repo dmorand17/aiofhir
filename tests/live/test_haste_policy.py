@@ -10,9 +10,6 @@ Skipped unless AIOFHIR_LIVE=1. Each test needs a little more set up:
   written.
 * ``test_patient_scoped_token_reaches_only_the_patient``: ``haste/.tokens.json``
   from ``SAVE_TOKENS=1 just smoke``, as for tests/live/test_haste.py.
-* ``test_user_scoped_patient_token_reaches_only_the_patient``:
-  ``haste/.user-tokens.json`` from ``SAVE_TOKENS=1 just check-policy-as-patient``,
-  a ``user/*.rs`` token the patient user got through aiofhir-seed.
 
 Only GET requests are sent with patient tokens.
 """
@@ -31,16 +28,13 @@ from aiofhir.smart.discovery import discover
 from haste.login import load_tokens
 from haste.policy_check import (
     client_is_confidential,
-    describe_claims,
     evaluate_cases,
     fetch_policy_allows_search,
     find_appointment,
     find_other_observation,
     format_results,
-    patient_token_problem,
     policy_cases,
     probe_cases,
-    token_claims,
 )
 from haste.seeding import SEED_CLIENT_ID
 
@@ -77,7 +71,7 @@ async def test_seed_client_requires_its_secret() -> None:
         confidential = await client_is_confidential(
             http, configuration.token_endpoint, SEED_CLIENT_ID
         )
-    assert confidential, f"{SEED_CLIENT_ID} is public; run `just seed` to lock it"
+    assert confidential, f"{SEED_CLIENT_ID} is public; post create-seed-client.json with a secret"
 
 
 async def test_policy_matrix_through_evaluate_policy() -> None:
@@ -108,10 +102,6 @@ async def _probe(path: Path) -> None:
     # SEED_ALLOW_SEARCH set the way the seed ran.
     allow_search = os.environ.get("SEED_ALLOW_SEARCH", "").strip() == "1"
     tokens = load_tokens(path)
-    claims = token_claims(tokens.access_token)
-    if path.name == ".user-tokens.json":
-        problem = patient_token_problem(claims, user_id=_env("SEED_USER_ID"), patient_id=patient_id)
-        assert problem is None, f"{describe_claims(claims)}: {problem}"
     async with httpx.AsyncClient(timeout=30.0) as http:
         results = await probe_cases(
             http,
@@ -126,13 +116,3 @@ async def _probe(path: Path) -> None:
 
 async def test_patient_scoped_token_reaches_only_the_patient() -> None:
     await _probe(_token_file("AIOFHIR_LIVE_TOKENS", ".tokens.json", "run SAVE_TOKENS=1 just smoke"))
-
-
-async def test_user_scoped_patient_token_reaches_only_the_patient() -> None:
-    await _probe(
-        _token_file(
-            "AIOFHIR_LIVE_USER_TOKENS",
-            ".user-tokens.json",
-            "run SAVE_TOKENS=1 just check-policy-as-patient",
-        )
-    )

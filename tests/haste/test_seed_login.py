@@ -1,15 +1,16 @@
-"""Seed sign-in stores an access token and never prints it."""
+"""The seed's admin token: client_credentials for the seed client, never printed."""
 
 from __future__ import annotations
 
-import asyncio
 from pathlib import Path
-from urllib.parse import parse_qs, urlencode, urlsplit
-from urllib.request import urlopen
+from urllib.parse import parse_qs
 
+import pytest
 import respx
 
-from haste.login import SEED_LOGIN_SCOPE, login_access_token, save_env_value
+from haste import seed
+from haste.login import save_env_value
+from haste.seeding import AdminTokenError
 
 BASE = "http://fhir.example/r4"
 TOKEN = "http://auth.example/token"
@@ -20,9 +21,9 @@ def _config() -> dict[str, object]:
         "authorization_endpoint": "http://auth.example/authorize",
         "token_endpoint": TOKEN,
         "code_challenge_methods_supported": ["S256"],
-        "capabilities": ["permission-user", "permission-v2", "permission-offline"],
-        "scopes_supported": ["user/*.cruds", "openid", "fhirUser", "offline_access"],
-        "token_endpoint_auth_methods_supported": ["none"],
+        "capabilities": ["permission-v2"],
+        "scopes_supported": ["system/*.cruds"],
+        "token_endpoint_auth_methods_supported": ["client_secret_basic"],
     }
 
 
@@ -46,38 +47,51 @@ def test_save_env_value_appends_when_the_key_is_missing(tmp_path: Path) -> None:
     ]
 
 
-async def test_login_access_token_uses_the_existing_client_and_write_scope() -> None:
-    seen: list[str] = []
-
-    async def browse(url: str) -> None:
-        seen.append(url)
-        query = parse_qs(urlsplit(url).query)
-        callback = "http://127.0.0.1:8876/callback?" + urlencode(
-            {"code": "auth-code", "state": query["state"][0]}
-        )
-
-        def hit() -> int:
-            with urlopen(callback) as response:
-                return int(response.status)
-
-        assert await asyncio.to_thread(hit) == 200
-
+async def test_admin_token_uses_client_credentials_with_the_seed_scope(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(seed, "load_env", lambda: None)
+    monkeypatch.delenv("HASTE_TOKEN", raising=False)
+    monkeypatch.delenv("SCOPE", raising=False)
+    monkeypatch.delenv("SAVE_HASTE_TOKEN", raising=False)
+    monkeypatch.setenv("BASE", BASE)
+    monkeypatch.setenv("CLIENT_ID", "aiofhir-seed")
+    monkeypatch.setenv("CLIENT_SECRET", "seed-secret")
     with respx.mock:
         respx.get(f"{BASE}/.well-known/smart-configuration").respond(200, json=_config())
-        respx.post(TOKEN).respond(
-            200,
-            json={"access_token": "access-secret", "expires_in": 3600, "token_type": "Bearer"},
+        token = respx.post(TOKEN).respond(
+            200, json={"access_token": "admin-token", "expires_in": 300, "token_type": "Bearer"}
         )
-        token = await login_access_token(
-            BASE,
-            "existing-client",
-            None,
-            scope=SEED_LOGIN_SCOPE,
-            open_browser=browse,
-            port=8876,
-        )
-    query = parse_qs(urlsplit(seen[0]).query)
-    assert query["client_id"] == ["existing-client"]
-    assert query["scope"] == [SEED_LOGIN_SCOPE]
-    assert "launch/patient" not in SEED_LOGIN_SCOPE
-    assert token == "access-secret"
+        assert await seed.admin_token() == "admin-token"
+    form = parse_qs(token.calls.last.request.content.decode())
+    assert form["grant_type"] == ["client_credentials"]
+    assert form["scope"] == [seed.SEED_SCOPE] == ["system/*.cruds"]
+    assert token.calls.last.request.headers["Authorization"].startswith("Basic ")
+
+
+async def test_admin_token_needs_the_seed_secret(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(seed, "load_env", lambda: None)
+    monkeypatch.delenv("HASTE_TOKEN", raising=False)
+    monkeypatch.setenv("CLIENT_ID", "aiofhir-seed")
+    monkeypatch.delenv("CLIENT_SECRET", raising=False)
+    with pytest.raises(SystemExit):
+        await seed.admin_token()
+    assert "CLIENT_SECRET" in capsys.readouterr().err
+
+
+async def test_a_refused_seed_secret_is_an_admin_token_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(seed, "load_env", lambda: None)
+    monkeypatch.delenv("HASTE_TOKEN", raising=False)
+    monkeypatch.setenv("BASE", BASE)
+    monkeypatch.setenv("CLIENT_ID", "aiofhir-seed")
+    monkeypatch.setenv("CLIENT_SECRET", "wrong")
+    with respx.mock:
+        respx.get(f"{BASE}/.well-known/smart-configuration").respond(200, json=_config())
+        respx.post(TOKEN).respond(401, json={"error": "invalid_client"})
+        with pytest.raises(AdminTokenError, match="invalid_client") as exc:
+            await seed.admin_token()
+    assert "wrong" not in str(exc.value)

@@ -236,11 +236,5 @@ def test_save_env_value_makes_the_file_owner_only(tmp_path: Path) -> None:
     env_file = tmp_path / ".env"
     env_file.write_text("BASE=x\n")
     env_file.chmod(0o644)
-    save_env_value(env_file, "SMOKE_CLIENT_SECRET", "s3cret")
+    save_env_value(env_file, "CLIENT_SECRET", "s3cret")
     assert stat.S_IMODE(env_file.stat().st_mode) == 0o600
-
-
-def test_seed_login_scope_is_not_long_lived() -> None:
-    from haste.login import SEED_LOGIN_SCOPE
-
-    assert "offline_access" not in SEED_LOGIN_SCOPE.split()

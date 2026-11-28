@@ -14,14 +14,32 @@ from haste.policy_model import decide
 BUNDLES = Path(__file__).parents[2] / "haste" / "bundles"
 
 
-def test_the_agent_client_bundle_never_holds_a_real_secret() -> None:
-    bundle = json.loads((BUNDLES / "create-agent-client.json").read_text())
+def test_the_client_app_bundle_is_a_public_client() -> None:
+    bundle = json.loads((BUNDLES / "create-client-app.json").read_text())
     [entry] = bundle["entry"]
     client = entry["resource"]
-    assert client["secret"] == "REPLACE_WITH_A_NEW_SECRET"
+    assert "secret" not in client
     assert entry["request"] == {"method": "PUT", "url": f"ClientApplication/{client['id']}"}
-    assert "http://localhost:8000/auth/callback" in client["redirectUri"]
+    assert client["id"] == "client-app"
+    assert client["redirectUri"] == ["http://localhost:8000/callback"]
     assert "patient/*.rs" in client["scope"].split()
+
+
+def test_only_the_client_credentials_seed_client_has_a_secret() -> None:
+    from haste.seed import SEED_SCOPE
+
+    for path in BUNDLES.glob("*.json"):
+        for entry in json.loads(path.read_text()).get("entry", []):
+            resource = entry.get("resource", {})
+            if resource.get("resourceType") != "ClientApplication":
+                continue
+            if "secret" in resource:
+                assert resource["grantType"] == ["client_credentials"], path.name
+                assert resource["secret"] == "REPLACE_WITH_A_NEW_SECRET", path.name
+    seed_client = json.loads((BUNDLES / "create-seed-client.json").read_text())
+    [entry] = seed_client["entry"]
+    assert entry["resource"]["scope"] == SEED_SCOPE
+    assert "redirectUri" not in entry["resource"]
 
 
 def _walter() -> dict[str, dict[str, Any]]:

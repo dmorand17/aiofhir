@@ -28,7 +28,6 @@ def _env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BASE", BASE)
     monkeypatch.setenv("AIOFHIR_PROFILE", "generic")
     monkeypatch.setenv("SMOKE_CLIENT_ID", "demo-app")
-    monkeypatch.setenv("SMOKE_CLIENT_SECRET", "")
     monkeypatch.setenv("DEMO_REDIRECT_URI", "http://localhost:8765/callback")
 
 

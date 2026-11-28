@@ -14,7 +14,6 @@ from haste.seeding import (
     _post_bundle,
     delete_seed_client,
     raise_if_token_rejected,
-    secure_seed_client,
 )
 
 BASE = "http://h.example/fhir"
@@ -51,16 +50,11 @@ async def test_bundle_post_other_errors_keep_the_status() -> None:
 async def test_seed_client_helpers_explain_a_401() -> None:
     url = f"{BASE}/ClientApplication/{SEED_CLIENT_ID}"
     with respx.mock as mock:
-        mock.get(url).respond(401)
         mock.delete(url).respond(401)
         async with httpx.AsyncClient() as http:
             with pytest.raises(AdminTokenError) as exc:
-                await secure_seed_client(
-                    http, BASE, TOKEN, new_secret="s", on_secret=lambda _: None
-                )
-            _assert_helpful(exc)
-            with pytest.raises(AdminTokenError):
                 await delete_seed_client(http, BASE, TOKEN)
+            _assert_helpful(exc)
 
 
 async def test_policy_check_helpers_explain_a_401() -> None:

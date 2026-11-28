@@ -11,8 +11,8 @@ live tests:
   ``AccessPolicyV2/{id}/$evaluate-policy`` as the patient User. That only
   evaluates the policy, it never runs the request, so the write cases are safe.
   It needs an admin or owner token, which may name another user.
-* ``probe_cases``: sends the read-only cases for real with a token the patient
-  user got with ``user/*.rs``, the widest token they could ask for.
+* ``probe_cases``: sends the read-only cases for real with the patient's own
+  token (from ``SAVE_TOKENS=1 just smoke``).
 
 Haste's policy engine cannot see search parameters (see
 ``haste.seeding.build_read_policy``), so the expected results depend on how the
@@ -220,37 +220,6 @@ def describe_claims(claims: Mapping[str, Any]) -> str:
         f"access_policies={len(policies) if isinstance(policies, list) else 0}",
     ]
     return " ".join(fields)
-
-
-def patient_token_problem(
-    claims: Mapping[str, Any], *, user_id: str, patient_id: str
-) -> str | None:
-    """Why a token is not the seed patient user's member token, or None when it is.
-
-    Haste skips access policies for an ``admin`` or ``owner`` role
-    (``access_control.rs``), so probing with such a token proves nothing.
-    """
-    if not claims:
-        return "the access token is not a JWT, so whose it is cannot be checked"
-    subject = claims.get(USER_ID_CLAIM) or claims.get("sub")
-    if subject != user_id:
-        return (
-            f"the token belongs to user {subject}, not the patient user {user_id}: the browser "
-            "most likely reused another Haste session"
-        )
-    role = claims.get(ROLE_CLAIM)
-    if role != "member":
-        return (
-            f"the patient user has role {role!r}; Haste applies access policies only to "
-            "'member'. Change the user's role to member in the Haste admin console"
-        )
-    fhir_user = claims.get("fhirUser")
-    if fhir_user is not None and fhir_user != f"Patient/{patient_id}":
-        return f"the token's fhirUser is {fhir_user}, not Patient/{patient_id}"
-    policies = claims.get(POLICIES_CLAIM)
-    if not isinstance(policies, list) or not policies:
-        return "the token carries no access policy; run just seed, then sign in again"
-    return None
 
 
 def is_type_search(url: str) -> bool:

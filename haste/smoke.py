@@ -1,10 +1,10 @@
 """Sign in with a browser as the seeded patient and print a patient-scoped search
 of each type the server supports.
 
-Reads BASE from the environment or a .env file. The smoke client is the one
-haste/seed.py creates: SMOKE_CLIENT_ID (default aiofhir-smoke) and
-SMOKE_CLIENT_SECRET, which the seed saves to .env when it creates the client.
-CLIENT_ID and CLIENT_SECRET are the admin seed-login client and are not used.
+Reads BASE from the environment or a .env file. The smoke client is the public
+client haste/seed.py creates: SMOKE_CLIENT_ID (default aiofhir-smoke). It has no
+secret; PKCE protects the code exchange. CLIENT_ID and CLIENT_SECRET are the admin
+seed client and are not used.
 
 Sign in as the patient user (SEED_USER_EMAIL), not as the admin. Use a private
 window, or set SMOKE_NO_BROWSER=1 to print the URL instead of opening it.
@@ -42,8 +42,7 @@ async def _main() -> None:
     start_script()
     base = _env("BASE")
     client_id = os.environ.get("SMOKE_CLIENT_ID", "").strip() or SMOKE_CLIENT_ID
-    client_secret = os.environ.get("SMOKE_CLIENT_SECRET", "").strip() or None
-    request = await authorization(base, client_id, client_secret)
+    request = await authorization(base, client_id)
     server, future = await capture_callback(request.state)
     async with server:
         print("Sign in as the seeded patient user. Open this URL in a private window:")
@@ -57,9 +56,7 @@ async def _main() -> None:
         async def on_tokens(tokens: TokenSet) -> None:
             save_tokens(TOKENS_PATH, tokens)
 
-    report = await run_smoke(
-        base, client_id, client_secret, code, request.code_verifier, on_tokens=on_tokens
-    )
+    report = await run_smoke(base, client_id, code, request.code_verifier, on_tokens=on_tokens)
     print(report)
     if on_tokens is not None:
         print(f"Saved tokens to {TOKENS_PATH.relative_to(_ROOT)} for tests/live.")

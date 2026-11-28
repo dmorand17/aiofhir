@@ -12,3 +12,5 @@ haste/.tokens.json
 haste/.user-tokens.json
 reviews/
 plans/
+# Bundles with real secrets or ids filled in (see haste/README.md)
+haste/bundles/*.local.json

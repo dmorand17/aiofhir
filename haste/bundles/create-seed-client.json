@@ -7,16 +7,12 @@
         "resourceType": "ClientApplication",
         "id": "aiofhir-seed",
         "name": "aiofhir seed",
-        "description": "Admin client for haste.seed. Public only until the first seed run, which gives it a secret.",
+        "description": "Admin client for haste.seed and haste.check_policy: client_credentials only, so nobody can sign in to it in a browser.",
         "grantType": [
-          "authorization_code",
-          "refresh_token"
+          "client_credentials"
         ],
-        "responseTypes": "code",
-        "redirectUri": [
-          "http://localhost:8765/callback"
-        ],
-        "scope": "user/*.cruds openid fhirUser"
+        "scope": "system/*.cruds",
+        "secret": "REPLACE_WITH_A_NEW_SECRET"
       },
       "request": {
         "method": "PUT",

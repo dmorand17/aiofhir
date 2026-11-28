@@ -3,7 +3,7 @@
 Run it with `just demo` (Streamlit on port 8765). It reads the repo-root .env:
 
 - BASE: the FHIR base URL.
-- SMOKE_CLIENT_ID (default aiofhir-smoke) and SMOKE_CLIENT_SECRET: a SMART client
+- SMOKE_CLIENT_ID (default aiofhir-smoke): a public SMART client (no secret)
   whose redirect URIs include DEMO_REDIRECT_URI. `just seed` creates this client
   on Haste with http://localhost:8765/callback, the default here.
 - DEMO_REDIRECT_URI (optional): where the server sends the browser back.
@@ -83,7 +83,6 @@ def smart_client() -> SmartClient:
         base,
         client_id=os.environ.get("SMOKE_CLIENT_ID", "").strip() or "aiofhir-smoke",
         redirect_uri=os.environ.get("DEMO_REDIRECT_URI", "").strip() or DEFAULT_REDIRECT_URI,
-        client_secret=os.environ.get("SMOKE_CLIENT_SECRET", "").strip() or None,
         profile=PROFILES[name](),
     )
 

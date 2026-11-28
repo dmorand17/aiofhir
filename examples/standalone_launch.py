@@ -7,7 +7,7 @@ scope to a patient and prints how many resources each one returned.
 
 Environment:
 - BASE: the FHIR base URL.
-- CLIENT_ID, and CLIENT_SECRET for a confidential client.
+- CLIENT_ID: a public client (no secret). PKCE protects the code exchange.
 - REDIRECT_URI (default http://localhost:8765/callback): must be registered for
   the client and point at localhost.
 - TOKENS_FILE (optional): save the tokens here (mode 600), for saved_session.py.
@@ -112,7 +112,6 @@ async def main() -> None:
         base,
         client_id=client_id,
         redirect_uri=os.environ.get("REDIRECT_URI") or DEFAULT_REDIRECT_URI,
-        client_secret=os.environ.get("CLIENT_SECRET") or None,
     )
 
     def open_url(url: str) -> None:

@@ -1,4 +1,4 @@
-"""The seed patient's AccessPolicyV2 and the admin seed client lockdown (H1)."""
+"""The seed patient's AccessPolicyV2 and the admin seed client (H1)."""
 
 from __future__ import annotations
 
@@ -21,7 +21,6 @@ from haste.policy_check import (
     evaluate_parameters,
     gap_count,
     is_type_search,
-    patient_token_problem,
     policy_cases,
     probe_cases,
     token_claims,
@@ -37,7 +36,6 @@ from haste.seeding import (
     delete_seed_client,
     policy_allows_search,
     searchable_types,
-    secure_seed_client,
 )
 
 PATIENT = "pt-1"
@@ -362,84 +360,7 @@ def test_the_model_fails_closed_like_haste() -> None:
     assert not decide(not_boolean, "GET", "Patient", store)
 
 
-# Admin seed client lockdown
-
-
-async def test_a_public_seed_client_is_given_a_secret_and_loses_refresh() -> None:
-    events: list[str] = []
-    public = {
-        "resourceType": "ClientApplication",
-        "id": SEED_CLIENT_ID,
-        "meta": {"versionId": "3"},
-        "name": "aiofhir seed",
-        "grantType": ["authorization_code", "refresh_token"],
-        "responseTypes": "code",
-        "redirectUri": ["http://localhost:8765/callback"],
-        "scope": "user/*.cruds openid fhirUser",
-    }
-    with respx.mock as mock:
-        mock.get(f"{BASE}/ClientApplication/{SEED_CLIENT_ID}").respond(200, json=public)
-
-        def written(request: httpx.Request) -> httpx.Response:
-            events.append("put")
-            return httpx.Response(200, json={})
-
-        put = mock.put(f"{BASE}/ClientApplication/{SEED_CLIENT_ID}").mock(side_effect=written)
-        async with httpx.AsyncClient() as http:
-            status = await secure_seed_client(
-                http,
-                BASE,
-                "admin-token",
-                new_secret="new-secret",
-                on_secret=lambda secret: events.append(f"saved {secret}"),
-            )
-    assert status == "locked"
-    assert events == ["saved new-secret", "put"]
-    body = json.loads(put.calls.last.request.content)
-    assert body["secret"] == "new-secret"
-    assert body["grantType"] == ["authorization_code"]
-    assert body["scope"] == public["scope"]
-    assert body["redirectUri"] == public["redirectUri"]
-    assert "meta" not in body
-
-
-async def test_a_confidential_seed_client_is_left_alone() -> None:
-    saved: list[str] = []
-    with respx.mock as mock:
-        mock.get(f"{BASE}/ClientApplication/{SEED_CLIENT_ID}").respond(
-            200, json={"resourceType": "ClientApplication", "secret": "already"}
-        )
-        put = mock.put(f"{BASE}/ClientApplication/{SEED_CLIENT_ID}").respond(200)
-        async with httpx.AsyncClient() as http:
-            status = await secure_seed_client(
-                http, BASE, "t", new_secret="unused", on_secret=saved.append
-            )
-    assert status == "confidential"
-    assert not put.called
-    assert saved == []
-
-
-async def test_a_missing_seed_client_is_reported() -> None:
-    with respx.mock as mock:
-        mock.get(f"{BASE}/ClientApplication/{SEED_CLIENT_ID}").respond(404)
-        async with httpx.AsyncClient() as http:
-            status = await secure_seed_client(
-                http, BASE, "t", new_secret="unused", on_secret=lambda _: None
-            )
-    assert status == "absent"
-
-
-async def test_a_failed_lock_keeps_the_saved_secret_and_says_so() -> None:
-    saved: list[str] = []
-    with respx.mock as mock:
-        mock.get(f"{BASE}/ClientApplication/{SEED_CLIENT_ID}").respond(
-            200, json={"resourceType": "ClientApplication", "id": SEED_CLIENT_ID}
-        )
-        mock.put(f"{BASE}/ClientApplication/{SEED_CLIENT_ID}").respond(403)
-        async with httpx.AsyncClient() as http:
-            with pytest.raises(RuntimeError, match="may still be public"):
-                await secure_seed_client(http, BASE, "t", new_secret="s", on_secret=saved.append)
-    assert saved == ["s"]
+# Admin seed client
 
 
 @pytest.mark.parametrize(("status", "expected"), [(204, True), (200, True), (404, False)])
@@ -457,17 +378,6 @@ async def test_delete_seed_client_raises_on_errors() -> None:
         async with httpx.AsyncClient() as http:
             with pytest.raises(RuntimeError, match="delete failed"):
                 await delete_seed_client(http, BASE, "t")
-
-
-def test_the_seed_only_locks_its_own_client(monkeypatch: pytest.MonkeyPatch) -> None:
-    from haste import seed
-
-    monkeypatch.delenv("CLIENT_ID", raising=False)
-    assert seed._seed_client_id() == SEED_CLIENT_ID
-    monkeypatch.setenv("CLIENT_ID", SEED_CLIENT_ID)
-    assert seed._seed_client_id() == SEED_CLIENT_ID
-    monkeypatch.setenv("CLIENT_ID", "doug-console-client")
-    assert seed._seed_client_id() is None
 
 
 # Live check helpers
@@ -615,33 +525,10 @@ def test_token_claims_decode_without_the_signature() -> None:
     assert token_claims("a.!!!.c") == {}
 
 
-def test_the_patient_member_token_passes() -> None:
+def test_describe_claims_summarizes_the_token() -> None:
     claims = token_claims(_jwt(_patient_claims()))
-    assert patient_token_problem(claims, user_id="user-9", patient_id=PATIENT) is None
     text = describe_claims(claims)
     assert "user=user-9" in text and "role=member" in text and "access_policies=1" in text
-
-
-@pytest.mark.parametrize(
-    ("overrides", "reason"),
-    [
-        (
-            {"sub": "doug", "https://haste.health/user_id": "doug", "fhirUser": None},
-            "reused another Haste session",
-        ),
-        ({"https://haste.health/user_role": "owner"}, "applies access policies only"),
-        ({"https://haste.health/user_role": "admin"}, "applies access policies only"),
-        ({"fhirUser": "Patient/someone-else"}, "not Patient/"),
-        ({"https://haste.health/access_policies": []}, "no access policy"),
-    ],
-)
-def test_a_token_that_skips_or_lacks_the_policy_is_refused(
-    overrides: dict[str, Any], reason: str
-) -> None:
-    claims = _patient_claims(**overrides)
-    problem = patient_token_problem(claims, user_id="user-9", patient_id=PATIENT)
-    assert problem is not None and reason in problem
-    assert patient_token_problem({}, user_id="user-9", patient_id=PATIENT)
 
 
 def test_describe_claims_never_includes_the_token() -> None:

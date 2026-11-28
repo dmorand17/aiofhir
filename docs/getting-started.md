@@ -8,6 +8,8 @@ production, keep tokens in your backend.
 
 Register a SMART app on the FHIR server with:
 
+- no client secret: a public client. PKCE, which aiofhir always uses, protects
+  the code exchange. Keep secrets for backend `client_credentials` clients;
 - a redirect URI your app serves, for example `http://localhost:8765/callback`;
 - the `authorization_code` grant, and `refresh_token` if you want long sessions;
 - the scopes the server offers. aiofhir derives the request from the server's
@@ -172,8 +174,8 @@ patient-scoped search of every type the server's CapabilityStatement supports.
 just demo        # http://localhost:8765, local only
 ```
 
-It reads `BASE`, `SMOKE_CLIENT_ID` and `SMOKE_CLIENT_SECRET` from the repo-root
-`.env`, and needs a SMART client whose redirect URIs include
+It reads `BASE` and `SMOKE_CLIENT_ID` from the repo-root `.env`, and needs a
+public SMART client whose redirect URIs include
 `http://localhost:8765/callback` (on Haste, `just seed` creates it). Set
 `DEMO_REDIRECT_URI` for another redirect, and `AIOFHIR_PROFILE` to pick a
 profile. Streamlit comes from the `demo` dependency group, which `just demo`

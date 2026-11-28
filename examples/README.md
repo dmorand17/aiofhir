@@ -18,17 +18,19 @@ Run them from the repo root after `just sync`, or anywhere `aiofhir` is installe
 
 Register a SMART app on the server:
 
-- For `standalone_launch.py` and `saved_session.py`: a patient-facing app with
-  the `authorization_code` grant (and `refresh_token` for `saved_session.py`)
-  and the redirect URI `http://localhost:8765/callback`, or set `REDIRECT_URI`
-  to another localhost URL you registered.
+- For `standalone_launch.py` and `saved_session.py`: a **public** patient-facing
+  app (no secret; PKCE protects the code exchange) with the
+  `authorization_code` grant (and `refresh_token` for `saved_session.py`) and
+  the redirect URI `http://localhost:8765/callback`, or set `REDIRECT_URI` to
+  another localhost URL you registered.
 - For `backend_services.py`: a confidential backend client with the
   `client_credentials` grant, and a client secret or a registered public key.
+  This is the only kind of client that should have a secret.
 
 ## Sign in, then resume
 
 ```bash
-export BASE=https://fhir.example.org/r4 CLIENT_ID=my-app   # CLIENT_SECRET too, if confidential
+export BASE=https://fhir.example.org/r4 CLIENT_ID=my-app
 TOKENS_FILE=tokens.json python examples/standalone_launch.py
 TOKENS_FILE=tokens.json python examples/saved_session.py
 ```

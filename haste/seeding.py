@@ -31,8 +31,8 @@ SEED_PATIENT = "seed-patient"
 CLIENT_ID = "aiofhir-smoke"
 REDIRECT_URI = "http://localhost:8765/callback"
 READ_POLICY_ID = "aiofhir-seed-patient-read"
-# The public admin client from bundles/create-seed-client.json. The seed makes
-# it confidential once it has signed in (see secure_seed_client).
+# The admin client from bundles/create-seed-client.json: confidential, and
+# client_credentials only, so nobody can sign in to it in a browser.
 SEED_CLIENT_ID = "aiofhir-seed"
 Json = dict[str, Any]
 Sleep = Callable[[float], Awaitable[None]]
@@ -70,7 +70,7 @@ class AdminTokenError(RuntimeError):
 
 ADMIN_TOKEN_REJECTED = (
     "Haste rejected the admin token (401) while trying to {action}. It is most likely an "
-    "expired HASTE_TOKEN in the repo-root .env: remove that line and run again to sign in."
+    "expired HASTE_TOKEN in the repo-root .env: remove that line and run again for a new token."
 )
 
 
@@ -89,7 +89,7 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class SeedResult:
     loaded_information: bool
-    created_secret: str | None
+    client_status: str
     appointments_created: int
     patient_id: str | None = None
     membership_linked: bool = False
@@ -477,8 +477,8 @@ def build_chart_bundle(patient_id: str, now: datetime) -> Json:
     }
 
 
-def build_client_application(configuration: SmartConfiguration, *, secret: str | None) -> Json:
-    """A public or confidential client allowed to request the derived scope."""
+def build_client_application(configuration: SmartConfiguration) -> Json:
+    """The public smoke client (no secret; PKCE), allowed to request the derived scope."""
     application: Json = {
         "resourceType": "ClientApplication",
         "id": CLIENT_ID,
@@ -488,8 +488,6 @@ def build_client_application(configuration: SmartConfiguration, *, secret: str |
         "redirectUri": [REDIRECT_URI],
         "scope": scopes_from_capabilities(configuration),
     }
-    if secret:
-        application["secret"] = secret
     return application
 
 
@@ -501,7 +499,6 @@ async def apply_seed(
     now: datetime,
     patient_id: str | None,
     configuration: SmartConfiguration,
-    secret: str,
     practitioner_bundle: Mapping[str, Any] | None = None,
     hospital_bundle: Mapping[str, Any] | None = None,
     seed_user_email: str | None = None,
@@ -509,7 +506,6 @@ async def apply_seed(
     system_base: str | None = None,
     system_token: str | None = None,
     sleep: Sleep = asyncio.sleep,
-    on_client_secret: Callable[[str], None] | None = None,
     allow_search: bool = False,
 ) -> SeedResult:
     """Seed the project, then link a patient User when one is named.
@@ -524,9 +520,7 @@ async def apply_seed(
         loaded = await _ensure_information(
             http, root, token, practitioner_bundle, hospital_bundle, sleep
         )
-    created_secret = await _ensure_client(http, root, token, configuration, secret)
-    if created_secret and on_client_secret is not None:
-        on_client_secret(created_secret)
+    client_status = await _ensure_client(http, root, token, configuration)
     used_patient = patient_id or await _ensure_patient(http, root, token)
     created_appointments = await _ensure_appointments(http, root, token, used_patient, now)
     await _post_bundle(http, root, token, build_chart_bundle(used_patient, now))
@@ -553,7 +547,7 @@ async def apply_seed(
         assigned = await _ensure_assignment(http, root, token, membership_id)
     return SeedResult(
         loaded_information=loaded,
-        created_secret=created_secret,
+        client_status=client_status,
         appointments_created=created_appointments,
         patient_id=used_patient,
         membership_linked=linked,
@@ -793,60 +787,6 @@ def _membership_patient(resource: Json) -> str | None:
     return reference.removeprefix("Patient/")
 
 
-async def secure_seed_client(
-    http: httpx.AsyncClient,
-    base: str,
-    token: str,
-    *,
-    new_secret: str,
-    on_secret: Callable[[str], None],
-    client_id: str = SEED_CLIENT_ID,
-) -> str:
-    """Make the admin seed client confidential so no one else can sign in with it.
-
-    ``bundles/create-seed-client.json`` registers ``aiofhir-seed`` as a public
-    client allowed ``user/*.cruds``. Any project member, including the patient
-    user, could sign in with it and get a user-level token. Haste refuses a
-    token exchange whose ``client_secret`` does not match the stored one
-    (a missing secret only matches a missing secret), so giving the client a
-    secret closes that door, for new codes and for refresh tokens alike.
-
-    The secret goes to ``on_secret`` before the client is written, so it is
-    never lost. The refresh grant is dropped: the seed signs in fresh each run.
-    Returns ``"absent"``, ``"confidential"`` (already has a secret, unchanged)
-    or ``"locked"``.
-    """
-    url = f"{base.rstrip('/')}/ClientApplication/{client_id}"
-    response = await http.get(url, headers=_headers(token))
-    raise_if_token_rejected(response, "look up the seed client")
-    if response.status_code == 404:
-        return "absent"
-    if response.status_code >= 400:
-        raise RuntimeError(f"seed client lookup failed ({response.status_code})")
-    current = response.json()
-    if not isinstance(current, dict):
-        raise RuntimeError("seed client lookup did not return a ClientApplication")
-    if str(current.get("secret") or "").strip():
-        return "confidential"
-    on_secret(new_secret)
-    locked = {
-        key: value
-        for key, value in current.items()
-        if key not in ("meta", "secret", "jwks", "jwksUri")
-    }
-    locked["id"] = client_id
-    locked["grantType"] = ["authorization_code"]
-    locked["secret"] = new_secret
-    written = await http.put(url, json=locked, headers=_headers(token))
-    raise_if_token_rejected(written, "lock the seed client")
-    if written.status_code >= 400:
-        raise RuntimeError(
-            f"seed client lock failed ({written.status_code}); the new secret is in .env "
-            "as CLIENT_SECRET but the client may still be public"
-        )
-    return "locked"
-
-
 async def delete_seed_client(
     http: httpx.AsyncClient,
     base: str,
@@ -871,24 +811,30 @@ async def _ensure_client(
     base: str,
     token: str,
     configuration: SmartConfiguration,
-    secret: str,
-) -> str | None:
-    response = await http.get(f"{base}/ClientApplication/{CLIENT_ID}", headers=_headers(token))
+) -> str:
+    """Create the public smoke client, or make an existing confidential one public.
+
+    Returns ``"created"``, ``"made public"`` or ``"unchanged"``.
+    """
+    url = f"{base}/ClientApplication/{CLIENT_ID}"
+    response = await http.get(url, headers=_headers(token))
     raise_if_token_rejected(response, "look up the smoke client")
     if response.status_code == 200:
-        return None
-    if response.status_code != 404:
+        current = response.json()
+        if not isinstance(current, dict) or not str(current.get("secret") or "").strip():
+            return "unchanged"
+        status = "made public"
+    elif response.status_code == 404:
+        status = "created"
+    else:
         raise RuntimeError(f"client lookup failed ({response.status_code})")
-    application = build_client_application(configuration, secret=secret)
-    created = await http.put(
-        f"{base}/ClientApplication/{CLIENT_ID}",
-        json=application,
-        headers=_headers(token),
+    written = await http.put(
+        url, json=build_client_application(configuration), headers=_headers(token)
     )
-    raise_if_token_rejected(created, "create the smoke client")
-    if created.status_code >= 400:
-        raise RuntimeError(f"client create failed ({created.status_code})")
-    return secret
+    raise_if_token_rejected(written, "write the smoke client")
+    if written.status_code >= 400:
+        raise RuntimeError(f"client write failed ({written.status_code})")
+    return status
 
 
 async def _ensure_appointments(

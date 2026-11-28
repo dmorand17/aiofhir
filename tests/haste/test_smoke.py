@@ -96,7 +96,7 @@ async def test_run_smoke_searches_each_type_forces_refresh_and_hides_tokens() ->
                 200,
                 json={"resourceType": "Bundle", "entry": []},
             )
-        report = await run_smoke(BASE, "aiofhir-smoke", None, "auth-code", "verifier-1")
+        report = await run_smoke(BASE, "aiofhir-smoke", "auth-code", "verifier-1")
     assert "patient: pt-1" in report
     assert "Appointment: 0" in report
     assert "Observation: 0" in report
@@ -150,7 +150,7 @@ async def test_run_smoke_explains_a_token_without_a_patient() -> None:
             200, json={"access_token": "a", "expires_in": 3600, "scope": "patient/*.rs"}
         )
         with pytest.raises(SignInError, match="patient user"):
-            await run_smoke(BASE, "aiofhir-smoke", None, "auth-code", "verifier-1")
+            await run_smoke(BASE, "aiofhir-smoke", "auth-code", "verifier-1")
 
 
 async def test_run_smoke_hands_out_the_exchanged_and_refreshed_tokens() -> None:
@@ -201,7 +201,7 @@ async def test_run_smoke_hands_out_the_exchanged_and_refreshed_tokens() -> None:
             respx.get(f"{BASE}/{resource}").respond(
                 200, json={"resourceType": "Bundle", "entry": []}
             )
-        await run_smoke(BASE, "aiofhir-smoke", None, "auth-code", "verifier-1", on_tokens=keep)
+        await run_smoke(BASE, "aiofhir-smoke", "auth-code", "verifier-1", on_tokens=keep)
     assert [t.refresh_token for t in seen] == ["refresh-1", "refresh-2"]
     assert seen[-1].patient == "pt-1"
 

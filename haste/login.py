@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import asyncio
-import inspect
 import json
 import logging
 import os
-import webbrowser
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -20,10 +18,7 @@ from aiofhir.smart import RefreshingToken, SmartClient, TokenSet, verify_state
 from aiofhir.smart.client import AuthorizationRequest
 
 REDIRECT_URI = "http://localhost:8765/callback"
-# Admin sign-in for seeding. No offline_access: the token should not outlive the run.
-SEED_LOGIN_SCOPE = "user/*.cruds openid fhirUser"
 logger = logging.getLogger(__name__)
-Browser = Callable[[str], Awaitable[None] | None]
 
 
 CALLBACK_TIMEOUT = 300.0
@@ -75,7 +70,6 @@ async def wait_for_code(future: asyncio.Future[str], timeout: float = CALLBACK_T
 async def run_smoke(
     base: str,
     client_id: str,
-    client_secret: str | None,
     code: str,
     verifier: str,
     on_tokens: Callable[[TokenSet], Awaitable[None]] | None = None,
@@ -88,7 +82,6 @@ async def run_smoke(
         base,
         client_id=client_id,
         redirect_uri=REDIRECT_URI,
-        client_secret=client_secret,
         profile=HasteProfile(),
     )
     try:
@@ -122,10 +115,6 @@ async def run_smoke(
     return report
 
 
-def _open_browser(url: str) -> None:
-    webbrowser.open(url)
-
-
 def save_env_value(path: Path, name: str, value: str) -> None:
     """Set one env assignment. The value is written to the file and not logged."""
     lines = path.read_text().splitlines() if path.exists() else []
@@ -151,63 +140,11 @@ def load_tokens(path: Path) -> TokenSet:
     return TokenSet.from_dict(json.loads(path.read_text()))
 
 
-async def login_tokens(
-    base: str,
-    client_id: str,
-    client_secret: str | None,
-    *,
-    scope: str,
-    open_browser: Browser | None = None,
-    port: int = 8765,
-) -> TokenSet:
-    """Sign in with an existing client and return the exchanged tokens."""
-    logger.info("signing in with client %s", client_id)
-    logger.debug("login scope %s", scope)
+async def authorization(base: str, client_id: str) -> AuthorizationRequest:
     smart = SmartClient(
         base,
         client_id=client_id,
         redirect_uri=REDIRECT_URI,
-        client_secret=client_secret,
-        profile=HasteProfile(),
-        scope=scope,
-    )
-    request = await smart.authorization_request()
-    server, future = await capture_callback(request.state, port=port)
-    browser = open_browser or _open_browser
-    async with server:
-        opened = browser(request.url)
-        if inspect.isawaitable(opened):
-            await opened
-        code = await wait_for_code(future)
-    return await smart.exchange_code(code, request.code_verifier)
-
-
-async def login_access_token(
-    base: str,
-    client_id: str,
-    client_secret: str | None,
-    *,
-    scope: str,
-    open_browser: Browser | None = None,
-    port: int = 8765,
-) -> str:
-    """Sign in with an existing client and return the access token."""
-    tokens = await login_tokens(
-        base, client_id, client_secret, scope=scope, open_browser=open_browser, port=port
-    )
-    return tokens.access_token
-
-
-async def authorization(
-    base: str,
-    client_id: str,
-    client_secret: str | None,
-) -> AuthorizationRequest:
-    smart = SmartClient(
-        base,
-        client_id=client_id,
-        redirect_uri=REDIRECT_URI,
-        client_secret=client_secret,
         profile=HasteProfile(),
     )
     return await smart.authorization_request()

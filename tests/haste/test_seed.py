@@ -87,7 +87,6 @@ async def test_apply_seed_creates_a_patient_and_uses_it_for_appointments() -> No
                 now=WHEN,
                 patient_id=None,
                 configuration=_config(),
-                secret="generated-secret",
             )
     assert result.patient_id == "new-pt"
     assert result.appointments_created == 6
@@ -129,7 +128,6 @@ async def test_apply_seed_reuses_the_seed_patient() -> None:
                 now=WHEN,
                 patient_id=None,
                 configuration=_config(),
-                secret="generated-secret",
             )
     assert result.patient_id == "kept-pt"
     assert result.appointments_created == 0
@@ -181,13 +179,13 @@ def test_chart_covers_inline_contained_and_referenced_medications() -> None:
 
 
 def test_client_application_uses_the_derived_scope_and_code_response() -> None:
-    application = build_client_application(_config(), secret="generated-secret")
+    application = build_client_application(_config())
     assert application["id"] == CLIENT_ID
     assert application["responseTypes"] == "code"
     assert application["grantType"] == ["authorization_code", "refresh_token"]
     assert application["redirectUri"] == ["http://localhost:8765/callback"]
     assert application["scope"] == "patient/*.rs launch/patient openid fhirUser offline_access"
-    assert application["secret"] == "generated-secret"
+    assert "secret" not in application  # public: PKCE only
     assert "system/*.cruds" not in application["scope"]
 
 
@@ -217,12 +215,11 @@ async def test_apply_seed_reloads_information_and_skips_existing_appointments() 
                 now=WHEN,
                 patient_id="pt-1",
                 configuration=_config(),
-                secret="generated-secret",
                 practitioner_bundle=practitioners,
                 hospital_bundle={"resourceType": "Bundle", "type": "batch", "entry": []},
             )
     assert result.loaded_information is True
-    assert result.created_secret is None
+    assert result.client_status == "unchanged"
     assert result.appointments_created == 0
     assert batch.call_count == 3
     assert not created.called
@@ -256,7 +253,6 @@ async def test_apply_seed_reloads_a_partial_information_index() -> None:
                 now=WHEN,
                 patient_id="pt-1",
                 configuration=_config(),
-                secret="generated-secret",
                 practitioner_bundle=practitioners,
                 hospital_bundle={"resourceType": "Bundle", "type": "batch", "entry": []},
             )
@@ -294,15 +290,14 @@ async def test_apply_seed_loads_empty_information_and_creates_the_client() -> No
                 now=WHEN,
                 patient_id="pt-1",
                 configuration=_config(),
-                secret="generated-secret",
                 practitioner_bundle=practitioners,
                 hospital_bundle={"resourceType": "Bundle", "type": "batch", "entry": []},
             )
     assert result.loaded_information is True
-    assert result.created_secret == "generated-secret"
+    assert result.client_status == "created"
     assert batch.call_count == 3
     body = created.calls.last.request.content.decode()
-    assert "generated-secret" in body
+    assert "secret" not in body
     assert '"responseTypes":"code"' in body or '"responseTypes": "code"' in body
     assert "admin-token" not in body
 
@@ -368,7 +363,6 @@ async def _seed(**kwargs: Any) -> Any:
             now=WHEN,
             patient_id="pt-1",
             configuration=_config(),
-            secret="generated-secret",
             **kwargs,
         )
 
@@ -522,16 +516,16 @@ async def test_a_failed_batch_entry_stops_the_seed() -> None:
             await _seed()
 
 
-async def test_a_new_client_secret_is_handed_out_before_later_steps_fail() -> None:
-    saved: list[str] = []
+async def test_a_confidential_smoke_client_is_made_public() -> None:
     with respx.mock as mock:
         _mock_project(mock, [])
-        mock.get(f"{HASTE}/ClientApplication/{CLIENT_ID}").respond(404)
-        mock.put(f"{HASTE}/ClientApplication/{CLIENT_ID}").respond(201, json={})
-        mock.get(f"{SYSTEM}/User").respond(403)
-        with pytest.raises(SeedUserError):
-            await _seed(seed_user_email="p@example.com", on_client_secret=saved.append)
-    assert saved == ["generated-secret"]
+        mock.get(f"{HASTE}/ClientApplication/{CLIENT_ID}").respond(
+            200, json={"resourceType": "ClientApplication", "id": CLIENT_ID, "secret": "old"}
+        )
+        written = mock.put(f"{HASTE}/ClientApplication/{CLIENT_ID}").respond(200, json={})
+        result = await _seed()
+    assert result.client_status == "made public"
+    assert "secret" not in json.loads(written.calls.last.request.content)
 
 
 async def test_seed_refuses_to_relink_a_membership_that_is_not_a_patient() -> None:

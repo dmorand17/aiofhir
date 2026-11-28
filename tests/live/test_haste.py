@@ -2,7 +2,7 @@
 
 Run `SAVE_TOKENS=1 just smoke` first, signed in as the seeded patient user.
 That writes haste/.tokens.json. Then run `AIOFHIR_LIVE=1 just test tests/live`.
-BASE, SMOKE_CLIENT_ID and SMOKE_CLIENT_SECRET come from the environment or the
+BASE and SMOKE_CLIENT_ID come from the environment or the
 repo-root .env. AIOFHIR_LIVE_TOKENS overrides the token file path. Rotated
 refresh tokens are written back to that file.
 """
@@ -61,7 +61,6 @@ async def _session() -> AsyncIterator[tuple[FhirClient, PatientRecord, TokenSet]
         base,
         client_id=os.environ.get("SMOKE_CLIENT_ID", "").strip() or CLIENT_ID,
         redirect_uri=REDIRECT_URI,
-        client_secret=os.environ.get("SMOKE_CLIENT_SECRET", "").strip() or None,
         profile=HasteProfile(),
     )
     holder = RefreshingToken(smart, tokens, on_refresh=persist)

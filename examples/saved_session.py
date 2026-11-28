@@ -5,8 +5,8 @@ signed-in patient, and writes every refreshed token set back to the file. When
 the refresh token is no longer accepted, aiofhir raises `AuthExpired` and the
 user has to sign in again.
 
-Environment: BASE, CLIENT_ID, CLIENT_SECRET (for a confidential client) and
-TOKENS_FILE, the same values standalone_launch.py was run with.
+Environment: BASE, CLIENT_ID (a public client, no secret) and TOKENS_FILE, the
+same values standalone_launch.py was run with.
 
     TOKENS_FILE=tokens.json BASE=... CLIENT_ID=my-app python examples/standalone_launch.py
     TOKENS_FILE=tokens.json BASE=... CLIENT_ID=my-app python examples/saved_session.py
@@ -76,7 +76,6 @@ async def main() -> None:
         base,
         client_id=client_id,
         redirect_uri="",  # not used: this script only refreshes
-        client_secret=os.environ.get("CLIENT_SECRET") or None,
     )
     try:
         patient = await read_patient(smart, path)

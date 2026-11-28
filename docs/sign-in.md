@@ -23,9 +23,14 @@ tokens = await smart.exchange_code(code, request.code_verifier)
 - Discovery reads `{base}/.well-known/smart-configuration` (a profile can add
   fallback paths) and requires S256 PKCE. Results are cached per base URL.
 - The request sends `aud` (the FHIR base), `state`, and an S256 code challenge.
-- Client authentication is chosen from the server's
+- Register apps that people sign in to as **public** clients and leave
+  `client_secret` unset: PKCE protects the code exchange, and a secret in a
+  sign-in app is one more credential to leak. Keep secrets (or keys) for
+  [backend services](#backend-services-client_credentials).
+- With a secret or key, client authentication is chosen from the server's
   `token_endpoint_auth_methods_supported`: `client_secret_basic`, then
-  `client_secret_post`, or `private_key_jwt` when `private_key=` is set.
+  `client_secret_post`, or `private_key_jwt` when `private_key=` is set. Some
+  servers register only confidential apps; aiofhir supports them too.
 - When the scope includes `launch/patient`, a token response without `patient`
   raises `TokenError`.
 - Discovery and token requests time out after `timeout` seconds; a transport

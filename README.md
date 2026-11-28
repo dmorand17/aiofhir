@@ -126,7 +126,8 @@ covers setup.
 | `just seed` | create or update the seed patient, chart, smoke client and access policy (`SEED_ALLOW_SEARCH=1` for searches) |
 | `just smoke` | sign in as the patient in a browser and search each supported type; `SAVE_TOKENS=1` saves the token for the live tests |
 | `AIOFHIR_LIVE=1 just test tests/live` | the live checks, using the saved token |
-| `just check-policy` / `just check-policy-as-patient` | check the seed's access policy, as the admin or as the patient |
+| `just check-policy` | check the seed patient's access policy through `$evaluate-policy`, and that the seed client needs its secret |
+| `just post-bundle PATH` | post a bundle file (for example from `haste/bundles/`) as it is, and check every entry succeeded |
 | `just seed-cleanup` | delete the admin seed client |
 
 ### Releasing
