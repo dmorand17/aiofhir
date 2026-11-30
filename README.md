@@ -38,7 +38,7 @@ pip install aiofhir                 # core: httpx only
 pip install "aiofhir[jwt]"          # private_key_jwt client authentication (PyJWT)
 ```
 
-Python 3.11 to 3.13.
+Python 3.13 to 3.15.
 
 ### From GitHub
 

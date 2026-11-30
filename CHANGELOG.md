@@ -9,6 +9,10 @@ change the API.
 
 ## [0.3.1] - 2026-11-29
 
+### Changed
+
+- aiofhir needs Python 3.13 or newer, and is tested on 3.13, 3.14 and 3.15.
+
 ### Fixed
 
 - A server that lists a broader wildcard than read in `scopes_supported`, such

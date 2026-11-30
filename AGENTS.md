@@ -7,7 +7,7 @@
 - Run `just check` before finishing. It syncs from `uv.lock`, then runs ruff, the format check, mypy, and pytest.
 - `just test` runs pytest. Extra arguments are passed through.
 - `just test-launcher` runs every flow live against the public SMART Health IT launcher (network, no account). Run it after changing sign-in, scopes or tokens.
-- Supported Python is 3.11 through 3.13. mypy is strict.
+- Supported Python is 3.13 through 3.15 (the CI matrix). mypy is strict.
 
 ## Layout
 
