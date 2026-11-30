@@ -71,10 +71,12 @@ Pick the guide for how your app gets access ([all guides](https://github.com/dmo
 | an EHR opens your app from a patient's chart | [EHR launch](https://github.com/dmorand17/aiofhir/blob/main/docs/ehr-launch.md) |
 | your server needs data with no user (jobs, sync, exports) | [Backend services](https://github.com/dmorand17/aiofhir/blob/main/docs/backend-services.md) |
 
-Then: [Reading data](https://github.com/dmorand17/aiofhir/blob/main/docs/reading-data.md) (search, reads, paging) ·
-[Managing tokens](https://github.com/dmorand17/aiofhir/blob/main/docs/tokens.md) (storage, refresh, several workers) ·
-[Servers and scopes](https://github.com/dmorand17/aiofhir/blob/main/docs/servers.md) · [Troubleshooting](https://github.com/dmorand17/aiofhir/blob/main/docs/troubleshooting.md) ·
-[Examples](https://github.com/dmorand17/aiofhir/tree/main/examples) (runnable scripts).
+Then ...
+- [Reading data](https://github.com/dmorand17/aiofhir/blob/main/docs/reading-data.md) (search, reads, paging)
+- [Managing tokens](https://github.com/dmorand17/aiofhir/blob/main/docs/tokens.md) (storage, refresh, several workers)
+- [Servers and scopes](https://github.com/dmorand17/aiofhir/blob/main/docs/servers.md)
+- [Troubleshooting](https://github.com/dmorand17/aiofhir/blob/main/docs/troubleshooting.md)
+- [Examples](https://github.com/dmorand17/aiofhir/tree/main/examples) (runnable scripts).
 
 Epic and Oracle Health (Cerner) profiles are not yet verified against their
 sandboxes. Haste Health is verified live; see [`haste/`](https://github.com/dmorand17/aiofhir/tree/main/haste)
@@ -97,6 +99,34 @@ for the seed and smoke scripts.
   can be searched by patient.
 - Storing OAuth `state` and the PKCE verifier, and using them once, is the
   caller's job; `verify_state()` compares in constant time.
+
+## 📚 References
+
+aiofhir follows these specifications. Each link says where the library uses it.
+
+**SMART App Launch** ([implementation guide](https://hl7.org/fhir/smart-app-launch/))
+
+| Page | Used for |
+| --- | --- |
+| [App Launch](https://hl7.org/fhir/smart-app-launch/app-launch.html) | Standalone and EHR launch: the authorization-code flow, `state`, PKCE, `aud`, `launch` |
+| [Backend Services](https://hl7.org/fhir/smart-app-launch/backend-services.html) | `client_credentials()` and `ClientCredentialsToken` |
+| [Scopes and Launch Context](https://hl7.org/fhir/smart-app-launch/scopes-and-launch-context.html) | `patient/`, `user/` and `system/` scopes (v1 `.read` and v2 `.rs`), `launch/patient`, `offline_access`, and the `patient` in the token response |
+| [Conformance](https://hl7.org/fhir/smart-app-launch/conformance.html) | Discovery: `.well-known/smart-configuration`, `capabilities` and `scopes_supported`, which aiofhir builds the scope from |
+| [Asymmetric client authentication](https://hl7.org/fhir/smart-app-launch/client-confidential-asymmetric.html) | `private_key_jwt` with `ClientAssertionKey` |
+| [Symmetric client authentication](https://hl7.org/fhir/smart-app-launch/client-confidential-symmetric.html) | A `client_secret` (backend services, or servers that register confidential apps) |
+| [Best practices](https://hl7.org/fhir/smart-app-launch/best-practices.html) | Security guidance for SMART apps, behind the advice in the [guides](https://github.com/dmorand17/aiofhir/blob/main/docs/README.md) |
+
+**FHIR R4** ([specification](https://hl7.org/fhir/R4/))
+
+| Page | Used for |
+| --- | --- |
+| [RESTful API](https://hl7.org/fhir/R4/http.html) | `read`, `vread`, search over GET and `POST _search`, Bundles and `next` links |
+| [Search](https://hl7.org/fhir/R4/search.html) | Search parameters, prefixes and modifiers in `search_raw` and `FhirClient.search` |
+| [CapabilityStatement](https://hl7.org/fhir/R4/capabilitystatement.html) | `aiofhir.capability`: which types the server can read, and which it can search by `patient` |
+| [Patient compartment](https://hl7.org/fhir/R4/compartmentdefinition-patient.html) | Which resources belong to a patient, the basis of patient-scoped search |
+
+**OAuth**: [RFC 7636, PKCE](https://datatracker.ietf.org/doc/html/rfc7636). aiofhir
+always uses S256 and refuses a server that does not support it.
 
 ## 🛠️ Development
 
