@@ -7,6 +7,10 @@ change the API.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-29
+
+Documentation only: no code changes.
+
 ### Changed
 
 - The guides are organized by flow: [standalone launch](docs/standalone-launch.md),
@@ -15,6 +19,8 @@ change the API.
   [servers and scopes](docs/servers.md) and [troubleshooting](docs/troubleshooting.md),
   with an index at `docs/README.md`. `getting-started.md` and `sign-in.md` are
   folded into the flow guides; `search.md` and `profiles.md` are renamed.
+- The README links the SMART App Launch and FHIR R4 pages aiofhir follows, and
+  says which part of the library each one backs.
 
 ## [0.2.0] - 2026-11-29
 
@@ -165,7 +171,8 @@ Health (Cerner) profiles are not yet verified against their sandboxes.
 - Redacting log helpers: tokens, person references and patient-identifying
   search values are removed from log lines.
 
-[Unreleased]: https://github.com/dmorand17/aiofhir/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/dmorand17/aiofhir/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/dmorand17/aiofhir/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/dmorand17/aiofhir/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/dmorand17/aiofhir/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/dmorand17/aiofhir/releases/tag/v0.1.0
