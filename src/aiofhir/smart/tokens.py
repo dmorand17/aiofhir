@@ -69,8 +69,57 @@ class RefreshExchanger(Protocol):
     ) -> TokenSet: ...
 
 
-class RefreshingToken:
-    """Hands out an access token, refreshing 60 seconds early under one lock."""
+class ClientCredentialsRequester(Protocol):
+    async def client_credentials(self, scope: str | None = None) -> TokenSet: ...
+
+
+class _RenewingToken:
+    """A token provider: hands out the current access token, and renews the set 60
+    seconds before expiry or after a 401, under one lock. Subclasses say how."""
+
+    def __init__(self, tokens: TokenSet | None, clock: Callable[[], datetime] | None) -> None:
+        self._tokens = tokens
+        self._clock = clock or (lambda: datetime.now(UTC))
+        self._lock = asyncio.Lock()
+
+    async def get(self) -> str:
+        if not self._due():
+            return self._current().access_token
+        async with self._lock:
+            if self._due():
+                await self._renew()
+            return self._current().access_token
+
+    async def refresh(self, stale: str | None = None) -> str:
+        """Renew now. Pass the token that was rejected as `stale`.
+
+        When several requests get a 401 for the same token, only the first one
+        renews; the rest see the token already changed and reuse it.
+        """
+        async with self._lock:
+            current = self._tokens
+            if current is None or stale is None or stale == current.access_token:
+                await self._renew()
+            return self._current().access_token
+
+    def _due(self) -> bool:
+        tokens = self._tokens
+        return tokens is None or tokens.expires_at <= self._clock() + timedelta(seconds=60)
+
+    def _current(self) -> TokenSet:
+        assert self._tokens is not None  # set by __init__ or _renew
+        return self._tokens
+
+    async def _renew(self) -> None:
+        raise NotImplementedError
+
+
+class RefreshingToken(_RenewingToken):
+    """Hands out a signed-in user's access token, refreshing it 60 seconds early.
+
+    `on_refresh` receives every new set before the holder uses it; if it raises,
+    the holder keeps its old set and raises `TokenPersistError`.
+    """
 
     def __init__(
         self,
@@ -79,48 +128,21 @@ class RefreshingToken:
         on_refresh: Callable[[TokenSet], Awaitable[None]] | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
+        super().__init__(tokens, clock)
         self._smart = smart
-        self._tokens = tokens
         self._on_refresh = on_refresh
-        self._clock = clock or (lambda: datetime.now(UTC))
-        self._lock = asyncio.Lock()
-
-    async def get(self) -> str:
-        if not self._expiring():
-            return self._tokens.access_token
-        async with self._lock:
-            if not self._expiring():
-                return self._tokens.access_token
-            await self._refresh_locked()
-        return self._tokens.access_token
-
-    async def refresh(self, stale: str | None = None) -> str:
-        """Force a refresh. Pass the token that was rejected as `stale`.
-
-        When several requests get a 401 for the same token, only the first one
-        refreshes; the rest see the token already changed and reuse it.
-        """
-        async with self._lock:
-            if stale is not None and stale != self._tokens.access_token:
-                return self._tokens.access_token
-            await self._refresh_locked()
-        return self._tokens.access_token
 
     @property
     def tokens(self) -> TokenSet:
-        return self._tokens
+        return self._current()
 
-    def _expiring(self) -> bool:
-        return self._tokens.expires_at <= self._clock() + timedelta(seconds=60)
-
-    async def _refresh_locked(self) -> None:
-        if not self._tokens.refresh_token:
+    async def _renew(self) -> None:
+        current = self._current()
+        if not current.refresh_token:
             raise AuthExpired()
         logger.info("access token expires within 60s; refreshing")
         refreshed = await self._smart.exchange_refresh(
-            self._tokens.refresh_token,
-            self._tokens.scope,
-            self._tokens,
+            current.refresh_token, current.scope, current
         )
         if self._on_refresh is not None:
             # Save first, then switch: a set the app could not save must not be the
@@ -132,16 +154,11 @@ class RefreshingToken:
         self._tokens = refreshed
 
 
-class ClientCredentialsRequester(Protocol):
-    async def client_credentials(self, scope: str | None = None) -> TokenSet: ...
-
-
-class ClientCredentialsToken:
+class ClientCredentialsToken(_RenewingToken):
     """Hands out a SMART Backend Services token, requesting a new one when it is due.
 
     A `client_credentials` token has no refresh token, so a new token is
-    requested 60 seconds before expiry, and once after a 401. One lock keeps
-    concurrent callers to one request.
+    requested 60 seconds before expiry, and once after a 401.
     """
 
     def __init__(
@@ -150,41 +167,16 @@ class ClientCredentialsToken:
         scope: str | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
+        super().__init__(None, clock)
         self._smart = smart
         self._scope = scope
-        self._clock = clock or (lambda: datetime.now(UTC))
-        self._tokens: TokenSet | None = None
-        self._lock = asyncio.Lock()
 
     @property
     def tokens(self) -> TokenSet | None:
         """The current token set, or None before the first `get()`."""
         return self._tokens
 
-    async def get(self) -> str:
-        if not self._due():
-            assert self._tokens is not None
-            return self._tokens.access_token
-        async with self._lock:
-            if self._due():
-                await self._request()
-            assert self._tokens is not None
-            return self._tokens.access_token
-
-    async def refresh(self, stale: str | None = None) -> str:
-        """Request a new token. Pass the rejected token as `stale` (see RefreshingToken)."""
-        async with self._lock:
-            current = self._tokens
-            if current is None or stale is None or stale == current.access_token:
-                await self._request()
-            assert self._tokens is not None
-            return self._tokens.access_token
-
-    def _due(self) -> bool:
-        tokens = self._tokens
-        return tokens is None or tokens.expires_at <= self._clock() + timedelta(seconds=60)
-
-    async def _request(self) -> None:
+    async def _renew(self) -> None:
         logger.info("requesting a client_credentials token")
         self._tokens = await self._smart.client_credentials(self._scope)
 
