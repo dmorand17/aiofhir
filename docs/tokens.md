@@ -2,7 +2,18 @@
 
 aiofhir gets tokens, refreshes them and uses them, but never stores them: not on
 disk, not in a cache, not between runs. Your app decides where they live. This
-guide covers what that means for an app that signs users in.
+guide covers what that means for an app that signs users in
+([standalone](standalone-launch.md) or [EHR launch](ehr-launch.md)).
+
+## What a token set holds
+
+`exchange_code()` returns a `TokenSet`: the access token, the refresh token,
+the expiry, the granted scope, and the launch context (`patient`,
+`encounter`, `need_patient_banner`, `fhir_user`, `id_token`).
+
+- `fhir_user` is read from the id_token **without checking its signature**. Use
+  it for display, never to decide what a user may see.
+- `repr(tokens)` shows only the patient and expiry.
 
 ## The lifecycle
 
@@ -27,9 +38,22 @@ guide covers what that means for an app that signs users in.
   tokens. `TokenSet.from_dict()` restores them.
 - **Deleted** on sign-out and on `AuthExpired`.
 
-`repr(tokens)` shows only the patient and expiry, and aiofhir's logs, errors
-and request hooks never include a token, so logging a `TokenSet` by accident
-leaks nothing. Your own storage code is the place to be careful.
+aiofhir's logs, errors and request hooks never include a token, and a
+`TokenSet`'s `repr()` hides them, so logging one by accident leaks nothing. Your
+own storage code is the place to be careful.
+
+## Refreshing
+
+`RefreshingToken(smart, tokens, on_refresh=save)` is the provider for one
+process:
+
+- it refreshes a minute before expiry, under a lock, so concurrent requests
+  share one refresh; `FhirClient` also asks it for a new token once after a 401;
+- `on_refresh` receives every new `TokenSet`. Save it: servers may rotate the
+  refresh token, and the old one stops working;
+- a refresh keeps the launch context (refresh responses often omit it), and
+  refuses a response that names a different patient;
+- a refused or missing refresh token raises `AuthExpired`.
 
 ## A token provider backed by your store
 
@@ -119,20 +143,5 @@ except AuthExpired:
     return redirect_to_sign_in()
 ```
 
-## Backend services
-
-A `client_credentials` token belongs to your app, not to a user, and has no
-refresh token. `ClientCredentialsToken` requests one on first use and a new one
-before it expires; nothing needs storing:
-
-```python
-from aiofhir.smart import ClientCredentialsToken, SmartClient
-
-smart = SmartClient(base, "my-job", redirect_uri="", client_secret=secret)
-async with FhirClient(base, ClientCredentialsToken(smart), profile=smart.profile) as fhir:
-    ...
-```
-
-The client secret (or private key) is the credential to protect here: load it
-from your secret manager, and register only backend clients with one. Apps that
-people sign in to should be public clients that rely on PKCE.
+Backend-services tokens are different: they belong to your app, have no
+refresh token, and need no storage. See [Backend services](backend-services.md).

@@ -7,6 +7,15 @@ change the API.
 
 ## [Unreleased]
 
+### Changed
+
+- The guides are organized by flow: [standalone launch](docs/standalone-launch.md),
+  [EHR launch](docs/ehr-launch.md) and [backend services](docs/backend-services.md),
+  then [reading data](docs/reading-data.md), [managing tokens](docs/tokens.md),
+  [servers and scopes](docs/servers.md) and [troubleshooting](docs/troubleshooting.md),
+  with an index at `docs/README.md`. `getting-started.md` and `sign-in.md` are
+  folded into the flow guides; `search.md` and `profiles.md` are renamed.
+
 ## [0.2.0] - 2026-11-29
 
 aiofhir is now a general SMART on FHIR client. Resource types come from the

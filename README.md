@@ -63,14 +63,18 @@ pip install "aiofhir[jwt] @ git+https://github.com/dmorand17/aiofhir@v0.2.0"
 
 ## 📖 Usage
 
-| Guide | Covers |
+Pick the guide for how your app gets access ([all guides](https://github.com/dmorand17/aiofhir/blob/main/docs/README.md)):
+
+| If… | Read |
 | --- | --- |
-| [Getting started](https://github.com/dmorand17/aiofhir/blob/main/docs/getting-started.md) | A first sign-in and patient-scoped search, step by step |
-| [Sign-in and state handling](https://github.com/dmorand17/aiofhir/blob/main/docs/sign-in.md) | Standalone and EHR launch, state and PKCE, tokens and refresh, backend services |
-| [Managing tokens](https://github.com/dmorand17/aiofhir/blob/main/docs/tokens.md) | Where tokens live, a token provider backed by your store, several processes, sign-out, backend tokens |
-| [Search and the FHIR client](https://github.com/dmorand17/aiofhir/blob/main/docs/search.md) | Patient-scoped search, the FHIR client, and the CapabilityStatement helpers |
-| [Server profiles](https://github.com/dmorand17/aiofhir/blob/main/docs/profiles.md) | Haste Health, Epic, Oracle Health (Cerner) and generic servers; how scopes are chosen |
-| [Examples](https://github.com/dmorand17/aiofhir/tree/main/examples) | Runnable scripts: command-line sign-in, resuming a saved session, backend services, discovery |
+| a patient or clinician signs in from your app | [Standalone launch](https://github.com/dmorand17/aiofhir/blob/main/docs/standalone-launch.md) |
+| an EHR opens your app from a patient's chart | [EHR launch](https://github.com/dmorand17/aiofhir/blob/main/docs/ehr-launch.md) |
+| your server needs data with no user (jobs, sync, exports) | [Backend services](https://github.com/dmorand17/aiofhir/blob/main/docs/backend-services.md) |
+
+Then: [Reading data](https://github.com/dmorand17/aiofhir/blob/main/docs/reading-data.md) (search, reads, paging) ·
+[Managing tokens](https://github.com/dmorand17/aiofhir/blob/main/docs/tokens.md) (storage, refresh, several workers) ·
+[Servers and scopes](https://github.com/dmorand17/aiofhir/blob/main/docs/servers.md) · [Troubleshooting](https://github.com/dmorand17/aiofhir/blob/main/docs/troubleshooting.md) ·
+[Examples](https://github.com/dmorand17/aiofhir/tree/main/examples) (runnable scripts).
 
 Epic and Oracle Health (Cerner) profiles are not yet verified against their
 sandboxes. Haste Health is verified live; see [`haste/`](https://github.com/dmorand17/aiofhir/tree/main/haste)
@@ -115,7 +119,7 @@ Run `just` with no arguments to list every recipe.
 | `just typecheck` | mypy strict over `src`, `tests`, `examples` and `haste` |
 | `just lock` | refresh `uv.lock` after changing dependencies |
 | `just discover` | print a server's SMART endpoints, its resource types and the scope aiofhir would request, for `FHIR_BASE` |
-| `just demo` | a Streamlit app that signs in and searches each supported type; see [getting started](https://github.com/dmorand17/aiofhir/blob/main/docs/getting-started.md#try-it-in-streamlit) |
+| `just demo` | a Streamlit app that signs in and searches each supported type; see [the examples](https://github.com/dmorand17/aiofhir/tree/main/examples#the-streamlit-demo) |
 
 ### Live tests against Haste Health
 

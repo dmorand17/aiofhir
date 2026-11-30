@@ -1,4 +1,6 @@
-# Server profiles
+# Servers and scopes
+
+## Profiles
 
 A `ServerProfile` holds one server's discovery, search and paging differences,
 so calling code has no vendor branches. Switching servers is one argument:
@@ -12,7 +14,7 @@ fhir = FhirClient(base, holder, profile=smart.profile)
 
 Profiles never choose scopes.
 
-## What each profile changes
+### What each profile changes
 
 | | Generic | Haste Health | Epic | Oracle Health (Cerner) |
 | --- | --- | --- | --- | --- |
@@ -48,11 +50,14 @@ wildcard scope.
 | Identity | `openid` and `fhirUser` when `sso-openid-connect` is present and they are listed (or `scopes_supported` is absent) |
 | Refresh | `offline_access` when `permission-offline` is present or it is listed; otherwise `online_access` when listed |
 
+Pass `scope=` to `SmartClient` (or `client_credentials()`) only when your app
+registration allows less than the server advertises.
+
 A server with neither `permission-patient` nor `permission-user` raises
 `DiscoveryError`. `client_credentials()` uses the same permission and resource
 rules in the `system` context.
 
-## Writing a profile
+### Writing a profile
 
 Subclass `ServerProfile` and override what differs:
 

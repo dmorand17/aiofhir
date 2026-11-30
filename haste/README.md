@@ -245,7 +245,7 @@ Then give your app these settings:
 
 Your app's backend runs the sign-in (`SmartClient.authorization_request()` and
 `exchange_code()`) and saves each patient's `TokenSet`; aiofhir does not store
-it. See [where tokens live](../docs/getting-started.md#where-tokens-live).
+it. See [Managing tokens](../docs/tokens.md).
 
 To try the client before your app exists, run the command-line example on the
 same redirect URI (nothing else may be listening on port 8000):

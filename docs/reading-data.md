@@ -1,4 +1,10 @@
-# Search and the FHIR client
+# Reading data
+
+Every flow ends with a token in a `FhirClient`. With a patient in the token
+([standalone](standalone-launch.md) or [EHR launch](ehr-launch.md)), read
+through `PatientRecord`, which keeps every search to that patient. With no
+patient ([backend services](backend-services.md)), use
+[`FhirClient`](#the-fhir-client) directly.
 
 ## Patient-scoped search
 

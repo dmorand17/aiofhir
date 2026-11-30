@@ -1,5 +1,7 @@
 # Examples
 
+Each script is one of the flows in the [guides](../docs/README.md), as code you can run.
+
 Small scripts that use aiofhir against a real SMART on FHIR server. Each one
 reads its settings from environment variables and prints what it did. Tokens
 are never printed.
@@ -55,6 +57,24 @@ FHIR_BASE=... CLIENT_ID=my-job PRIVATE_KEY_FILE=key.pem KEY_ID=my-key-1 \
 By default the scope is the `system/` read scopes the server advertises. If the
 server lists only broader ones (Haste lists `system/*.cruds`), set `SCOPE` to
 one it allows. `RESOURCE` picks the type to search (default `Patient`).
+
+## The Streamlit demo
+
+```bash
+just demo        # http://localhost:8765, local only
+```
+
+It reads `FHIR_BASE` (and `SMOKE_CLIENT_ID`, default `aiofhir-smoke`) from the
+repo-root `.env`, and needs a public SMART client whose redirect URIs include
+`http://localhost:8765/callback` (on Haste, `just seed` creates it). Set
+`DEMO_REDIRECT_URI` for another redirect, and `AIOFHIR_PROFILE` to pick a
+profile. Streamlit comes from the `demo` dependency group, which `just demo`
+installs.
+
+The app keeps `state` and the verifier in a server-side store keyed by `state`,
+because the browser comes back from sign-in in a new Streamlit session. Tokens
+stay in that session's memory and are never shown. It is a local demo; in
+production, keep tokens in your backend (see [Managing tokens](../docs/tokens.md)).
 
 ## Logging
 
