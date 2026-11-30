@@ -7,6 +7,8 @@ change the API.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
 ### Added
 
 - `SmartClient.revoke(token, token_type_hint=None)`: RFC 7009 revocation at the
@@ -188,7 +190,8 @@ Health (Cerner) profiles are not yet verified against their sandboxes.
 - Redacting log helpers: tokens, person references and patient-identifying
   search values are removed from log lines.
 
-[Unreleased]: https://github.com/dmorand17/aiofhir/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/dmorand17/aiofhir/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/dmorand17/aiofhir/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/dmorand17/aiofhir/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/dmorand17/aiofhir/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/dmorand17/aiofhir/compare/v0.1.0...v0.1.1
