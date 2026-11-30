@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import re
-
+from aiofhir._params import Params, base_name, normalize
 from aiofhir.capability import patient_search_types
-from aiofhir.client import FhirClient, Params, SearchResult, _normalize
+from aiofhir.client import FhirClient, SearchResult
 
 # Parameters a caller may not send to search_raw: they name another patient,
 # pull in other resource types, or bypass the forced patient.
@@ -48,9 +47,9 @@ class PatientRecord:
         `patient`, ...) raise ValueError. Only resources of the requested type
         are returned.
         """
-        merged = _normalize(params)
+        merged = normalize(params)
         for key in merged:
-            base = re.split(r"[:.]", key, maxsplit=1)[0]
+            base = base_name(key)
             if base in _REFUSED_PARAMS:
                 raise ValueError(f"search_raw does not accept the {base} parameter")
         if resource not in await self.searchable_types():

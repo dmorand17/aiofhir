@@ -8,19 +8,19 @@ import logging
 import random
 import re
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 from urllib.parse import unquote, urljoin, urlsplit
 
 import httpx
 
+from aiofhir._params import Params, normalize
 from aiofhir.errors import AuthExpired, FhirError
 from aiofhir.log import redact_params, redact_url
 from aiofhir.profiles.base import ServerProfile
 
 Json = dict[str, Any]
-Params = Mapping[str, str | Sequence[str]]
 Sleep = Callable[[float], Awaitable[None]]
 Uniform = Callable[[float, float], float]
 _RETRYABLE = frozenset({429, 502, 503, 504})
@@ -104,12 +104,12 @@ class FhirClient:
             self._http = None
 
     async def read(self, resource_type: str, resource_id: str) -> Json:
-        check_resource_type(resource_type)
+        _check_resource_type(resource_type)
         _check_ids("not a valid FHIR resource id", resource_id)
         return _json_object(await self._send("GET", f"{self._base}/{resource_type}/{resource_id}"))
 
     async def vread(self, resource_type: str, resource_id: str, version_id: str) -> Json:
-        check_resource_type(resource_type)
+        _check_resource_type(resource_type)
         _check_ids("not a valid FHIR resource or version id", resource_id, version_id)
         url = f"{self._base}/{resource_type}/{resource_id}/_history/{version_id}"
         return _json_object(await self._send("GET", url))
@@ -151,8 +151,8 @@ class FhirClient:
         params: Params | None,
         max_pages: int,
     ) -> AsyncIterator[SearchResult]:
-        check_resource_type(resource_type)
-        adapted = self.profile.adapt_search(resource_type, _normalize(params))
+        _check_resource_type(resource_type)
+        adapted = self.profile.adapt_search(resource_type, normalize(params))
         first = f"{self._base}/{resource_type}"
         url: str | None = first
         query: dict[str, list[str]] | None = adapted or None
@@ -304,18 +304,6 @@ def _json_object(response: httpx.Response) -> Json:
     return body
 
 
-def _normalize(params: Params | None) -> dict[str, list[str]]:
-    if not params:
-        return {}
-    normalized: dict[str, list[str]] = {}
-    for key, value in params.items():
-        if isinstance(value, str):
-            normalized[key] = [value]
-        else:
-            normalized[key] = [str(item) for item in value]
-    return normalized
-
-
 def _bundle_entries(body: object) -> tuple[list[Json], list[str]]:
     if not isinstance(body, dict):
         return [], []
@@ -370,7 +358,7 @@ def _check_ids(message: str, *values: str) -> None:
             raise ValueError(message)
 
 
-def check_resource_type(resource_type: str) -> None:
+def _check_resource_type(resource_type: str) -> None:
     if not _RESOURCE_TYPE.match(resource_type):
         raise ValueError("not a valid FHIR resource type")
 

@@ -330,14 +330,11 @@ class SmartClient:
             data["client_assertion"] = self.private_key.sign(
                 self.client_id, configuration.token_endpoint, self._clock()
             )
-        elif self._use_basic(configuration):
+        elif self.client_secret and _supports(configuration, "client_secret_basic"):
             headers["Authorization"] = _basic(self.client_id, self.client_secret or "")
         elif self.client_secret and _supports(configuration, "client_secret_post"):
             data["client_secret"] = self.client_secret
         return data, headers
-
-    def _use_basic(self, configuration: SmartConfiguration) -> bool:
-        return bool(self.client_secret) and _supports(configuration, "client_secret_basic")
 
     def _token_set(
         self,
@@ -378,19 +375,19 @@ class SmartClient:
 
 # Used when the token response has no usable `expires_in`. Short, so an unknown
 # lifetime refreshes early instead of being treated as already expired.
-DEFAULT_EXPIRES_IN = 300
+_DEFAULT_EXPIRES_IN = 300
 
 
 def _expires_in(value: object) -> int:
     if isinstance(value, bool):
-        return DEFAULT_EXPIRES_IN
+        return _DEFAULT_EXPIRES_IN
     if isinstance(value, int | float):
         seconds = int(value)
     elif isinstance(value, str) and value.strip().isdigit():
         seconds = int(value.strip())
     else:
-        return DEFAULT_EXPIRES_IN
-    return seconds if seconds > 0 else DEFAULT_EXPIRES_IN
+        return _DEFAULT_EXPIRES_IN
+    return seconds if seconds > 0 else _DEFAULT_EXPIRES_IN
 
 
 def _carry_context(previous: TokenSet, refreshed: TokenSet) -> TokenSet:

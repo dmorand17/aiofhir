@@ -26,6 +26,8 @@ change the API.
 
 - The profiles' unused `name` attribute, and `aiofhir.profiles.base.discovery_fallback`
   (its only caller, `HasteProfile`, builds the fallback itself).
+- Internal names that looked public: `aiofhir.client.check_resource_type` and
+  `aiofhir.smart.client.DEFAULT_EXPIRES_IN` are now private.
 
 ## [0.3.1] - 2026-11-29
 
