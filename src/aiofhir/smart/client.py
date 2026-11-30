@@ -133,6 +133,8 @@ class SmartClient:
             raise ValueError("use SmartClient.for_ehr_launch for an EHR launch")
         async with self._http() as http:
             configuration = await self._configuration(http)
+            if configuration.authorization_endpoint is None:
+                raise DiscoveryError("the server lists no authorization_endpoint")
             if "S256" not in configuration.code_challenge_methods_supported:
                 raise DiscoveryError("SMART configuration does not support S256 PKCE")
             scope = await self._scope(configuration, http)

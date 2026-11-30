@@ -38,7 +38,7 @@ async def report(base: str, profile: ServerProfile) -> dict[str, str]:
         statement = await fetch_capability_statement(base, http)
     return {
         "base": base.rstrip("/"),
-        "authorization_endpoint": configuration.authorization_endpoint,
+        "authorization_endpoint": configuration.authorization_endpoint or "(none)",
         "token_endpoint": configuration.token_endpoint,
         "revocation_endpoint": configuration.revocation_endpoint or "(none)",
         "readable types": ", ".join(readable_types(statement)),

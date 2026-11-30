@@ -32,7 +32,10 @@ change the API.
 ### Fixed
 
 - Backend services work with a server that lists no PKCE methods: S256 is now
-  required only for sign-in, not by discovery.
+  required only for sign-in, not by discovery. Likewise `authorization_endpoint`:
+  a server that offers only backend services may omit it, so
+  `SmartConfiguration.authorization_endpoint` is now `str | None`, and
+  `authorization_request()` raises `DiscoveryError` when it is missing.
 - The example scripts make an existing tokens file owner-only, not only a new one.
 
 ### Removed

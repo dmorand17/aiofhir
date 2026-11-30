@@ -92,3 +92,24 @@ async def test_backend_services_needs_no_pkce() -> None:
         smart = SmartClient(BASE, "job", client_secret="s", profile=HasteProfile())
         tokens = await smart.client_credentials()
     assert tokens.scope == "system/*.rs"
+
+
+async def test_a_backend_only_server_needs_no_authorization_endpoint() -> None:
+    body = {
+        "token_endpoint": "http://h.example/token",
+        "capabilities": ["client-confidential-symmetric", "permission-v2"],
+        "scopes_supported": ["system/*.rs"],
+        "token_endpoint_auth_methods_supported": ["client_secret_basic"],
+    }
+    with respx.mock:
+        respx.get(PRIMARY).respond(200, json=body)
+        respx.post("http://h.example/token").respond(
+            200, json={"access_token": "system-access", "expires_in": 300}
+        )
+        smart = SmartClient(
+            BASE, "job", "http://localhost/cb", client_secret="s", profile=HasteProfile()
+        )
+        tokens = await smart.client_credentials()
+        assert tokens.scope == "system/*.rs"
+        with pytest.raises(DiscoveryError, match="authorization_endpoint"):
+            await smart.authorization_request()

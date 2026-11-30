@@ -22,7 +22,8 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class SmartConfiguration:
-    authorization_endpoint: str
+    # None on a server that offers only backend services (no user sign-in).
+    authorization_endpoint: str | None
     token_endpoint: str
     capabilities: tuple[str, ...]
     scopes_supported: tuple[str, ...] | None
@@ -75,7 +76,7 @@ async def discover(
 def _parse(body: object) -> SmartConfiguration:
     if not isinstance(body, dict):
         raise DiscoveryError("SMART configuration was not a JSON object")
-    authorization = _required_str(body, "authorization_endpoint")
+    authorization = _optional_str(body, "authorization_endpoint")
     token = _required_str(body, "token_endpoint")
     scopes = body.get("scopes_supported")
     scopes_supported = tuple(_strings(scopes)) if isinstance(scopes, list) else None
