@@ -1,7 +1,6 @@
 """Seed the Haste test project: providers, the smoke client, and Walter White.
 
-Reads FHIR_BASE from the environment or the repo-root .env, the only .env it loads
-(a leftover haste/.env is ignored, with a warning). When HASTE_TOKEN is missing,
+Reads FHIR_BASE from the environment or the repo-root .env. When HASTE_TOKEN is missing,
 gets a client_credentials token (system/*.cruds, or SCOPE) for the admin seed
 client, SEED_CLIENT_ID (default aiofhir-seed) with SEED_CLIENT_SECRET, and keeps
 it in memory. No browser opens.

@@ -31,9 +31,9 @@ Each step needs the one before it.
 
 ### 1. Configure `.env`
 
-The scripts read the repo-root `.env` only (a leftover `haste/.env` is ignored,
-with a warning). Start one from the example and set `FHIR_BASE` to your Haste
-project's FHIR base, `https://api.haste.health/w/<tenant>/<project>/api/v1/fhir`:
+The scripts read the repo-root `.env` only. Start one from the example and set
+`FHIR_BASE` to your Haste project's FHIR base,
+`https://api.haste.health/w/<tenant>/<project>/api/v1/fhir`:
 
 ```bash
 cp .env.example .env
@@ -390,7 +390,6 @@ curl -sS -X POST "$FHIR_BASE" \
 | `bundle post failed (409): User '…' already has a membership in this project` | `SEED_USER_ID` is a User already linked to someone else (often an old seed patient), or a value exported in your shell overrides `.env` | Set `SEED_USER_ID` to Walter's own User (step 3); `unset SEED_USER_ID` if your shell exports it |
 | `just smoke` says every search is denied | Signed in as a User without Walter's Membership, or the seed has not run | Run `just seed`, then sign in as Walter's User in a fresh browser profile |
 | `bundle post failed (403)` | `HASTE_TOKEN` belongs to the wrong account (usually the patient), or the seed client's token cannot write that resource | Delete `HASTE_TOKEN` and run again; check the client's scope |
-| `haste/.env is ignored` warning | Leftover from older versions | Move its values to the repo-root `.env`, then delete it |
 
 ### Whose token is in `.env`?
 

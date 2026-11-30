@@ -1,4 +1,4 @@
-"""Only the repo-root .env is loaded; a leftover haste/.env is reported, not read."""
+"""The Haste scripts read only the repo-root .env, and log through one redacting handler."""
 
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ SCRIPTS = ("seed.py", "smoke.py", "check_policy.py", "record_fixtures.py")
 
 def test_paths_point_at_the_repo_root() -> None:
     assert env.ENV_PATH == env.ROOT / ".env"
-    assert env.IGNORED_ENV_PATH == HASTE_DIR / ".env"
     assert (env.ROOT / "pyproject.toml").exists()
 
 
@@ -49,46 +48,14 @@ def test_load_env_reads_only_the_given_file(
     assert "AIOFHIR_TEST_HASTE" not in os.environ
 
 
-def test_warns_once_when_haste_env_exists(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+def test_start_script_loads_the_root_env_then_sets_up_logging(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    stray = tmp_path / ".env"
-    stray.write_text("HASTE_TOKEN=do-not-print-me\n")
-    monkeypatch.setattr(env, "_warned", set())
-    with caplog.at_level(logging.WARNING, logger="haste.env"):
-        assert env.warn_ignored_env(stray) is True
-        assert env.warn_ignored_env(stray) is False
-    warnings = [r for r in caplog.records if r.name == "haste.env"]
-    assert len(warnings) == 1
-    message = warnings[0].getMessage()
-    assert "is ignored" in message
-    assert "repo-root .env" in message
-    assert "delete it" in message
-    assert "do-not-print-me" not in caplog.text
-    assert "HASTE_TOKEN" not in caplog.text
-
-
-def test_no_warning_without_haste_env(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    monkeypatch.setattr(env, "_warned", set())
-    with caplog.at_level(logging.WARNING, logger="haste.env"):
-        assert env.warn_ignored_env(tmp_path / ".env") is False
-    assert not caplog.records
-
-
-def test_start_script_loads_root_then_warns(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[str] = []
     monkeypatch.setattr(env, "load_env", lambda: calls.append("load"))
     monkeypatch.setattr(env, "configure_logging", lambda: calls.append("logging"))
-
-    def warn() -> bool:
-        calls.append("warn")
-        return False
-
-    monkeypatch.setattr(env, "warn_ignored_env", warn)
     env.start_script()
-    assert calls == ["load", "logging", "warn"]
+    assert calls == ["load", "logging"]
 
 
 def test_configure_logging_installs_one_redacting_iso_handler() -> None:
