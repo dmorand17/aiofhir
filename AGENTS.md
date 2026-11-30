@@ -8,7 +8,7 @@
 - `just test` runs pytest. Extra arguments are passed through.
 - `just test-launcher` runs every flow live against the public SMART Health IT launcher (network, no account). Run it after changing sign-in, scopes or tokens.
 - Supported Python is 3.13 through 3.15 (the CI matrix). mypy is strict.
-- The Haste Health seed, smoke and policy harness is in the separate `aiofhir-haste` repo, which tests a sibling checkout of this one. `HasteProfile` and its recorded fixtures stay here.
+- The Haste Health seed, smoke and policy harness is in the separate `fhir-haste` repo, which tests a sibling checkout of this one. `HasteProfile` and its recorded fixtures stay here.
 
 ## Layout
 
