@@ -4,7 +4,7 @@ import pytest
 
 from aiofhir.errors import DiscoveryError
 from aiofhir.smart.discovery import SmartConfiguration
-from aiofhir.smart.scopes import scopes_from_capabilities
+from aiofhir.smart.scopes import scopes_from_capabilities, system_scopes_from_capabilities
 
 
 def _config(
@@ -101,3 +101,48 @@ def test_missing_patient_and_user_permission_raises() -> None:
     cfg = _config(["launch-standalone"], ["openid"])
     with pytest.raises(DiscoveryError):
         scopes_from_capabilities(cfg)
+
+
+# Broader scopes that include read
+
+
+SMART_LAUNCHER_CAPABILITIES = [
+    "launch-ehr", "launch-standalone", "client-public", "client-confidential-symmetric",
+    "client-confidential-asymmetric", "sso-openid-connect", "context-ehr-patient",
+    "context-standalone-patient", "permission-offline", "permission-patient",
+    "permission-user", "permission-v1", "permission-v2",
+]  # fmt: skip
+SMART_LAUNCHER_SCOPES = [
+    "openid", "profile", "fhirUser", "launch", "launch/patient", "launch/encounter",
+    "patient/*.*", "user/*.*", "offline_access",
+]  # fmt: skip
+
+
+def test_the_smart_launchers_star_scope_covers_read() -> None:
+    """launch.smarthealthit.org lists `patient/*.*`; aiofhir still asks only for read."""
+    cfg = _config(SMART_LAUNCHER_CAPABILITIES, SMART_LAUNCHER_SCOPES)
+    assert scopes_from_capabilities(cfg) == (
+        "patient/*.read launch/patient openid fhirUser offline_access"
+    )
+
+
+def test_a_v2_cruds_scope_covers_read_and_asks_for_rs() -> None:
+    cfg = _config(["permission-v2"], ["system/*.cruds"])
+    assert system_scopes_from_capabilities(cfg) == "system/*.rs"
+
+
+@pytest.mark.parametrize("listed", ["patient/*.write", "patient/*.r", "patient/*.cud"])
+def test_a_scope_without_read_and_search_does_not_cover_read(listed: str) -> None:
+    cfg = _config(["permission-patient", "permission-v1", "permission-v2"], [listed])
+    assert scopes_from_capabilities(cfg) == ""
+
+
+def test_per_resource_scopes_count_broader_permissions_too() -> None:
+    cfg = _config(
+        ["permission-patient", "permission-v2"],
+        ["patient/Observation.cruds", "patient/Condition.rs", "patient/Patient.r"],
+    )
+    resources = ["Patient", "Observation", "Condition"]
+    assert scopes_from_capabilities(cfg, resources=resources) == (
+        "patient/Observation.rs patient/Condition.rs"
+    )

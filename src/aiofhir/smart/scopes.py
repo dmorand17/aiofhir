@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Sequence
 
 from aiofhir.errors import DiscoveryError
 from aiofhir.smart.discovery import SmartConfiguration
 
+# A SMART v2 permission string: some of c, r, u, d, s, in that order.
+_V2_PERMISSIONS = re.compile(r"c?r?u?d?s?")
 logger = logging.getLogger(__name__)
 
 
@@ -65,7 +68,7 @@ def lists_wildcard(configuration: SmartConfiguration, *, system: bool = False) -
         return True
     capabilities = set(configuration.capabilities)
     context = "system" if system else _context(capabilities)
-    return f"{context}/*{_permission(capabilities, supported)}" in supported
+    return _reads(supported, context, "*")
 
 
 def _context(capabilities: set[str]) -> str:
@@ -77,10 +80,35 @@ def _context(capabilities: set[str]) -> str:
 
 
 def _permission(capabilities: set[str], supported: tuple[str, ...] | None) -> str:
+    """The read permission to ask for: v2 `.rs` when the server lists v2 scopes."""
     v2 = "permission-v2" in capabilities
-    if v2 and (supported is None or any(scope.endswith(".rs") for scope in supported)):
+    if v2 and (supported is None or any(_is_v2(scope) for scope in supported)):
         return ".rs"
     return ".read"
+
+
+def _is_v2(scope: str) -> bool:
+    target, _, permissions = scope.partition("/")[2].rpartition(".")
+    return bool(target) and bool(permissions) and _V2_PERMISSIONS.fullmatch(permissions) is not None
+
+
+def _reads(supported: tuple[str, ...], context: str, target: str) -> bool:
+    """Whether a listed scope lets `context` read and search `target` (a type, or `*`).
+
+    v1 `.read` and `.*` do, and so does any v2 permission string with both `r`
+    and `s`, such as `.rs` or `.cruds`. aiofhir still asks only for read.
+    """
+    prefix = f"{context}/{target}."
+    for scope in supported:
+        if not scope.startswith(prefix):
+            continue
+        permissions = scope[len(prefix) :]
+        if permissions in ("read", "*"):
+            return True
+        v2 = _V2_PERMISSIONS.fullmatch(permissions) is not None
+        if v2 and "r" in permissions and "s" in permissions:
+            return True
+    return False
 
 
 def _resource_scopes(
@@ -89,14 +117,12 @@ def _resource_scopes(
     supported: tuple[str, ...] | None,
     resources: Sequence[str],
 ) -> list[str]:
-    wildcard = f"{context}/*{permission}"
-    if supported is None or wildcard in supported:
-        return [wildcard]
-    listed = set(supported)
+    if supported is None or _reads(supported, context, "*"):
+        return [f"{context}/*{permission}"]
     return [
         f"{context}/{resource}{permission}"
         for resource in resources
-        if f"{context}/{resource}{permission}" in listed
+        if _reads(supported, context, resource)
     ]
 
 

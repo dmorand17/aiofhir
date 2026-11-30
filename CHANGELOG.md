@@ -7,6 +7,20 @@ change the API.
 
 ## [Unreleased]
 
+### Fixed
+
+- A server that lists a broader wildcard than read in `scopes_supported`, such
+  as `patient/*.*` (the SMART Health IT launcher) or `system/*.cruds` (Haste),
+  got no resource scope at all. aiofhir now counts any listed scope that
+  includes read and search, and still asks only for read (`.read` or `.rs`).
+  Per-resource scopes work the same way. The v1/v2 choice looks for any v2
+  permission string, not only `.rs`.
+
+### Added
+
+- `just test-launcher`: opt-in live tests of standalone launch, EHR launch and
+  backend services against the public SMART Health IT launcher.
+
 ## [0.3.0] - 2026-11-29
 
 ### Added

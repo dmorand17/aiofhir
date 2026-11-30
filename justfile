@@ -14,6 +14,10 @@ lock:
 test *args:
     uv run pytest {{args}}
 
+# Run every flow against the public SMART Health IT launcher (network; no account).
+test-launcher *args:
+    AIOFHIR_LAUNCHER=1 uv run pytest tests/live/test_smart_launcher.py {{args}}
+
 # Lint with ruff.
 lint:
     uv run ruff check .

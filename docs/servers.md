@@ -45,7 +45,7 @@ wildcard scope.
 | --- | --- |
 | Context | `patient` when `permission-patient` is present; `user` only when it is absent and `permission-user` is present |
 | Permission | `.rs` when `permission-v2` is present and `scopes_supported` lists a `.rs` scope (or is absent); `.read` otherwise |
-| Resources | `{context}/*{permission}` when that wildcard is listed or `scopes_supported` is absent; otherwise a per-resource scope for each type the CapabilityStatement can read or search, when `scopes_supported` lists it |
+| Resources | `{context}/*{permission}` when `scopes_supported` is absent or lists a wildcard that includes read and search: v1 `.read` or `.*`, or a v2 string with `r` and `s` such as `.rs` or `.cruds`. Otherwise a per-resource scope for each type the CapabilityStatement can read or search, when `scopes_supported` lists one for it that includes read. aiofhir asks only for read, never for the broader permission |
 | Launch | `launch/patient` when listed, or when `launch-standalone` is present in patient context; `launch` for an EHR launch |
 | Identity | `openid` and `fhirUser` when `sso-openid-connect` is present and they are listed (or `scopes_supported` is absent) |
 | Refresh | `offline_access` when `permission-offline` is present or it is listed; otherwise `online_access` when listed |

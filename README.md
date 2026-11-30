@@ -151,17 +151,30 @@ Run `just` with no arguments to list every recipe.
 | `just discover` | print a server's SMART endpoints, its resource types and the scope aiofhir would request, for `FHIR_BASE` |
 | `just demo` | a Streamlit app that signs in and searches each supported type; see [the examples](https://github.com/dmorand17/aiofhir/tree/main/examples#the-streamlit-demo) |
 
-### Live tests against Haste Health
+### Live tests
 
-Unit tests use recorded fixtures and need no network. The live tests are opt-in
-and run against a seeded Haste project; [`haste/README.md`](https://github.com/dmorand17/aiofhir/blob/main/haste/README.md)
+Unit tests use recorded fixtures and need no network. Two opt-in live suites run
+against real servers.
+
+**SMART Health IT launcher (the default).** [launch.smarthealthit.org](https://launch.smarthealthit.org)
+is a public SMART sandbox: no account, no setup. It runs standalone launch, EHR
+launch and backend services (with a private key the test makes) unattended,
+because the launcher can skip its login and consent pages:
+
+```bash
+just test-launcher
+```
+
+**Haste Health (security).** A seeded Haste project checks what a public
+sandbox can't: that a patient's access policy keeps them to their own record,
+and token revocation. [`haste/README.md`](https://github.com/dmorand17/aiofhir/blob/main/haste/README.md)
 covers setup.
 
 | Recipe | What it does |
 | --- | --- |
 | `just seed` | load the provider bundles, the public smoke client, the test patient Walter White (`SEED_USER_ID` is his Haste User), and a second patient, Jesse Pinkman |
 | `just smoke` | sign in as the patient in a browser and search each supported type; `SAVE_TOKENS=1` saves the token for the live tests |
-| `AIOFHIR_LIVE=1 just test tests/live` | the live checks, using the saved token |
+| `AIOFHIR_LIVE=1 just test tests/live` | the Haste live checks, using the saved token |
 | `just check-policy` | check Walter's access policy through `$evaluate-policy`, and that the seed client needs its secret |
 | `just post-bundle PATH` | post a bundle file (for example from `haste/bundles/`) as it is, and check every entry succeeded |
 | `just seed-cleanup` | delete the admin seed client |
