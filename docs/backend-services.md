@@ -77,8 +77,9 @@ such as write access, with `scope=`:
 ClientCredentialsToken(smart, scope="system/Patient.rs system/Observation.cruds")
 ```
 
-If the server lists only broader scopes (Haste Health lists `system/*.cruds`),
-pass one it allows. See [Servers and scopes](servers.md#scopes).
+A broader listed scope such as `system/*.cruds` still gets you read-only
+`system/*.rs`. If the server refuses the derived scope, pass one your
+registration allows. See [Servers and scopes](servers.md#scopes).
 
 ## Without `FhirClient`
 

@@ -54,9 +54,9 @@ FHIR_BASE=... CLIENT_ID=my-job PRIVATE_KEY_FILE=key.pem KEY_ID=my-key-1 \
   python examples/backend_services.py              # needs aiofhir[jwt]
 ```
 
-By default the scope is the `system/` read scopes the server advertises. If the
-server lists only broader ones (Haste lists `system/*.cruds`), set `SCOPE` to
-one it allows. `RESOURCE` picks the type to search (default `Patient`).
+By default the scope is the `system/` read scopes the server advertises. Set
+`SCOPE` for anything else, such as writes. `RESOURCE` picks the type to search
+(default `Patient`).
 
 ## The Streamlit demo
 

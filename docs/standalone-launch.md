@@ -47,9 +47,9 @@ The server sends the user back to your redirect URI with `code` and `state`:
 ```python
 from aiofhir.smart import verify_state
 
-verifier = pop_pending(params["state"])  # look it up and delete it: use once
-verify_state(expected=saved_state, received=params["state"])  # raises StateMismatch
-tokens = await smart.exchange_code(params["code"], verifier)
+pending = pop_pending(params["state"])  # look it up and delete it: use once
+verify_state(expected=pending.state, received=params["state"])  # raises StateMismatch
+tokens = await smart.exchange_code(params["code"], pending.code_verifier)
 
 tokens.patient  # the patient id, from the token response
 ```
@@ -65,7 +65,7 @@ tokens.patient  # the patient id, from the token response
 
 ```python
 from aiofhir import FhirClient, PatientRecord
-from aiofhir.smart import RefreshingToken
+from aiofhir.smart import RefreshingToken, TokenSet
 
 
 async def save(tokens: TokenSet) -> None:

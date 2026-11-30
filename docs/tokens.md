@@ -71,7 +71,7 @@ class TokenProvider(Protocol):
 For one process holding the tokens in memory, `RefreshingToken` is enough:
 
 ```python
-from aiofhir.smart import RefreshingToken
+from aiofhir.smart import RefreshingToken, TokenSet
 
 
 async def save(tokens: TokenSet) -> None:
