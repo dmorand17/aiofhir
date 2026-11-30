@@ -4,7 +4,7 @@ import logging
 from importlib.metadata import version
 
 from aiofhir.client import FhirClient
-from aiofhir.errors import AuthExpired
+from aiofhir.errors import AuthExpired, TokenPersistError
 from aiofhir.log import apply_env_level
 from aiofhir.record import PatientRecord
 
@@ -19,5 +19,6 @@ __all__ = [
     "AuthExpired",
     "FhirClient",
     "PatientRecord",
+    "TokenPersistError",
     "__version__",
 ]

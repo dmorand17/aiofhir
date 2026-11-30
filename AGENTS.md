@@ -23,7 +23,7 @@
 - Resource types are never hardcoded. They come from the server's CapabilityStatement (`aiofhir.capability`).
 - The patient id comes only from the token response. `PatientRecord.search_raw` adds `patient=` itself and does not accept it as an argument.
 - Scopes come from the server's SMART `capabilities` and `scopes_supported`, plus the CapabilityStatement's types when no wildcard scope is listed. Profiles adjust discovery, search and paging. They do not choose scopes or list resource types.
-- An explicit `scope=` is only for an app registration that allows less than the server advertises.
+- An explicit `scope=` is only for an app registration that allows less than the server advertises. `extra_scopes=` is the app's own addition on top of the derived scope; aiofhir never decides what goes in it.
 - The core library does not store tokens. Tokens never appear in `repr()`, logs, or tracebacks. Patient ids in query strings are redacted in hooks.
 - `verify_state()` uses `hmac.compare_digest`. Storing `state` and `code_verifier`, and using them once, is the caller's job.
 

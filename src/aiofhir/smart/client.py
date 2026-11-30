@@ -5,16 +5,16 @@ from __future__ import annotations
 import base64
 import hmac
 import logging
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import parse_qs, urlencode
 
 import httpx
 
 from aiofhir.capability import fetch_capability_statement, readable_types
-from aiofhir.errors import AuthExpired, StateMismatch, TokenError
+from aiofhir.errors import AuthExpired, DiscoveryError, StateMismatch, TokenError
 from aiofhir.log import redact_text
 from aiofhir.profiles.base import ServerProfile
 from aiofhir.profiles.generic import GenericProfile
@@ -71,11 +71,15 @@ class SmartClient:
         clock: Callable[[], datetime] | None = None,
         private_key: ClientAssertionKey | None = None,
         timeout: float = 10.0,
+        extra_scopes: Sequence[str] = (),
     ) -> None:
         self.base = fhir_base_url.rstrip("/")
         self.client_id = client_id
         self.redirect_uri = redirect_uri
         self.scope = scope
+        # The app's own additions to the scope (for example scopes its registration
+        # needs that the server does not advertise). Appended, never derived.
+        self.extra_scopes = tuple(part for item in extra_scopes for part in item.split())
         self.client_secret = client_secret
         self.profile = profile or GenericProfile()
         self._clock = clock or (lambda: datetime.now(UTC))
@@ -97,6 +101,7 @@ class SmartClient:
         client_secret: str | None = None,
         profile: ServerProfile | None = None,
         private_key: ClientAssertionKey | None = None,
+        extra_scopes: Sequence[str] = (),
     ) -> SmartClient:
         """A client for an EHR launch, discovering from `iss`.
 
@@ -116,6 +121,7 @@ class SmartClient:
             client_secret=client_secret,
             profile=profile,
             private_key=private_key,
+            extra_scopes=extra_scopes,
         )
         client.ehr_launch = True
         return client
@@ -218,13 +224,53 @@ class SmartClient:
         """One connection for the discovery, metadata and token requests of a call."""
         return httpx.AsyncClient(timeout=self._timeout)
 
+    async def revoke(
+        self,
+        token: str,
+        token_type_hint: Literal["access_token", "refresh_token"] | None = None,
+    ) -> None:
+        """Revoke a token at the server's `revocation_endpoint` (RFC 7009).
+
+        Uses the same client authentication as the token endpoint. A server whose
+        SMART configuration lists no `revocation_endpoint` raises `DiscoveryError`;
+        a refusal raises `TokenError`. Revoking a token the server does not know
+        succeeds, as RFC 7009 says. The token is never logged.
+        """
+        async with self._http() as http:
+            configuration = await self._configuration(http)
+            endpoint = configuration.revocation_endpoint
+            if endpoint is None:
+                raise DiscoveryError("the server lists no revocation_endpoint")
+            data, headers = self._client_auth(configuration)
+            data["token"] = token
+            if token_type_hint is not None:
+                data["token_type_hint"] = token_type_hint
+            logger.info("revoking a %s for %s", token_type_hint or "token", self.client_id)
+            try:
+                response = await http.post(endpoint, data=data, headers=headers)
+            except httpx.HTTPError as exc:
+                raise TokenError("revocation request failed") from exc
+        logger.debug("revocation endpoint status=%s", response.status_code)
+        if response.status_code != 200:
+            try:
+                body = response.json()
+            except ValueError:
+                body = None
+            detail = _oauth_error(body)
+            suffix = f": {detail}" if detail else ""
+            raise TokenError(f"Revocation failed ({response.status_code}){suffix}")
+
     async def _scope(self, configuration: SmartConfiguration, http: httpx.AsyncClient) -> str:
         if self.scope is not None:
-            return self.scope
-        resources = await self._resource_types(configuration, http)
-        return scopes_from_capabilities(
-            configuration, ehr_launch=self.ehr_launch, resources=resources
-        )
+            scope = self.scope
+        else:
+            resources = await self._resource_types(configuration, http)
+            scope = scopes_from_capabilities(
+                configuration, ehr_launch=self.ehr_launch, resources=resources
+            )
+        parts = scope.split()
+        parts += [extra for extra in dict.fromkeys(self.extra_scopes) if extra not in parts]
+        return " ".join(parts)
 
     async def _resource_types(
         self, configuration: SmartConfiguration, http: httpx.AsyncClient, *, system: bool = False
@@ -246,7 +292,26 @@ class SmartClient:
         fields: Mapping[str, str],
         http: httpx.AsyncClient,
     ) -> dict[str, Any]:
-        data = {"client_id": self.client_id, **fields}
+        data, headers = self._client_auth(configuration)
+        data.update(fields)
+        try:
+            response = await http.post(configuration.token_endpoint, data=data, headers=headers)
+        except httpx.HTTPError as exc:
+            raise TokenError("token request failed") from exc
+        grant = fields["grant_type"]
+        logger.debug("token endpoint status=%s grant=%s", response.status_code, grant)
+        return _token_body(response)
+
+    def _client_auth(
+        self, configuration: SmartConfiguration
+    ) -> tuple[dict[str, str], dict[str, str]]:
+        """Form fields and headers that authenticate this client, as the server allows.
+
+        A private key signs an assertion whose audience is the token endpoint, for
+        the revocation endpoint too, as SMART's asymmetric client authentication
+        defines it.
+        """
+        data = {"client_id": self.client_id}
         headers: dict[str, str] = {}
         if self.private_key is not None:
             if not _supports(configuration, "private_key_jwt"):
@@ -259,13 +324,7 @@ class SmartClient:
             headers["Authorization"] = _basic(self.client_id, self.client_secret or "")
         elif self.client_secret and _supports(configuration, "client_secret_post"):
             data["client_secret"] = self.client_secret
-        try:
-            response = await http.post(configuration.token_endpoint, data=data, headers=headers)
-        except httpx.HTTPError as exc:
-            raise TokenError("token request failed") from exc
-        grant = fields["grant_type"]
-        logger.debug("token endpoint status=%s grant=%s", response.status_code, grant)
-        return _token_body(response)
+        return data, headers
 
     def _use_basic(self, configuration: SmartConfiguration) -> bool:
         return bool(self.client_secret) and _supports(configuration, "client_secret_basic")

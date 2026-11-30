@@ -7,6 +7,23 @@ change the API.
 
 ## [Unreleased]
 
+### Added
+
+- `SmartClient.revoke(token, token_type_hint=None)`: RFC 7009 revocation at the
+  server's `revocation_endpoint`, with the same client authentication as the
+  token endpoint. `SmartConfiguration.revocation_endpoint` is read from
+  discovery.
+- `SmartClient(extra_scopes=[...])` (and `for_ehr_launch`): scopes the app adds
+  on top of the derived scope, so it no longer needs to override `_scope`.
+- `TokenPersistError`, raised when `on_refresh` fails; its `tokens` is the
+  unsaved new set.
+
+### Changed
+
+- `RefreshingToken` calls `on_refresh` before it switches to the new token set,
+  and switches only when the save succeeds. A failed save raises
+  `TokenPersistError` instead of leaving the holder on a set nobody saved.
+
 ## [0.2.1] - 2026-11-29
 
 Documentation only: no code changes.

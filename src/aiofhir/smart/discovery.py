@@ -28,6 +28,7 @@ class SmartConfiguration:
     scopes_supported: tuple[str, ...] | None
     code_challenge_methods_supported: tuple[str, ...]
     token_endpoint_auth_methods_supported: tuple[str, ...]
+    revocation_endpoint: str | None = None
 
 
 def clear_discovery_cache() -> None:
@@ -91,7 +92,13 @@ def _parse(body: object) -> SmartConfiguration:
         token_endpoint_auth_methods_supported=tuple(
             _strings(body.get("token_endpoint_auth_methods_supported"))
         ),
+        revocation_endpoint=_optional_str(body, "revocation_endpoint"),
     )
+
+
+def _optional_str(body: dict[str, Any], key: str) -> str | None:
+    value = body.get(key)
+    return value if isinstance(value, str) and value else None
 
 
 def _required_str(body: dict[str, Any], key: str) -> str:

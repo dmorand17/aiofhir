@@ -24,7 +24,7 @@ the expiry, the granted scope, and the launch context (`patient`,
 | Requests | `FhirClient` asks a token provider for the access token | give it a provider (below) |
 | Refresh | the provider refreshes before expiry, and once after a 401 | save every new `TokenSet` |
 | Expiry | `AuthExpired` when the refresh token is refused or missing | delete the stored tokens; ask the user to sign in again |
-| Sign-out | (nothing to call) | delete the stored tokens |
+| Sign-out | `smart.revoke()` tells the server, if it supports revocation | revoke, then delete the stored tokens |
 
 ## Where to keep them
 
@@ -49,8 +49,11 @@ process:
 
 - it refreshes a minute before expiry, under a lock, so concurrent requests
   share one refresh; `FhirClient` also asks it for a new token once after a 401;
-- `on_refresh` receives every new `TokenSet`. Save it: servers may rotate the
-  refresh token, and the old one stops working;
+- `on_refresh` receives every new `TokenSet` **before** the holder uses it.
+  Save it there: servers may rotate the refresh token, and the old one stops
+  working. If `on_refresh` raises, the holder keeps its old set and raises
+  `TokenPersistError`, whose `tokens` is the new set: save that again, then
+  build a new `RefreshingToken` from it (see below);
 - a refresh keeps the launch context (refresh responses often omit it), and
   refuses a response that names a different patient;
 - a refused or missing refresh token raises `AuthExpired`.
@@ -142,6 +145,44 @@ except AuthExpired:
     await store.delete(user_id)
     return redirect_to_sign_in()
 ```
+
+## When saving a refreshed set fails
+
+The server has already issued the new set, and may have retired the old
+refresh token, so the new set must not be lost. `TokenPersistError` carries it
+(never in its message or `repr()`; the save's own error is its `__cause__`):
+
+```python
+from aiofhir import TokenPersistError
+
+try:
+    result = await record.search_raw("Condition")
+except TokenPersistError as exc:
+    await save_with_retries(exc.tokens)  # your storage
+    holder = RefreshingToken(smart, exc.tokens, on_refresh=save)
+```
+
+Don't keep using the holder that raised: its refresh token may already be
+retired, so its next refresh would end in `AuthExpired`.
+
+## Signing out
+
+Tell the server the tokens are no longer needed, then delete them. RFC 7009
+revocation uses the same client authentication as the token endpoint:
+
+```python
+from aiofhir.errors import AiofhirError
+
+try:
+    await smart.revoke(tokens.refresh_token, token_type_hint="refresh_token")
+except AiofhirError:
+    pass  # best effort: the server may not support revocation (DiscoveryError)
+await store.delete(user_id)
+```
+
+Revoking the refresh token usually ends the access token too; revoke
+`tokens.access_token` with `token_type_hint="access_token"` as well if your
+server needs it.
 
 Backend-services tokens are different: they belong to your app, have no
 refresh token, and need no storage. See [Backend services](backend-services.md).

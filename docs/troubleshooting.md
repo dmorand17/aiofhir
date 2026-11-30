@@ -10,6 +10,7 @@ Every aiofhir error subclasses `aiofhir.errors.AiofhirError`.
 | `StateMismatch` | `verify_state()` got a different `state` | Drop the callback: it is stale, replayed or forged |
 | `TokenError` | The token endpoint refused the request, or a `launch/patient` token came back without a patient | Read the message: it names the server's `error` and reason |
 | `AuthExpired` | The refresh token was refused or is missing | Delete the stored tokens and sign the user in again; the message is safe to show |
+| `TokenPersistError` | `on_refresh` failed to save a refreshed set | Save `exc.tokens` again and build a new `RefreshingToken` from it; see [Managing tokens](tokens.md#when-saving-a-refreshed-set-fails) |
 | `FhirError` | A read or search failed after retries; `status` is the HTTP status | 403: the server's access policy said no. 404: missing, or hidden by the token's scope |
 | `ValueError` (not an `AiofhirError`) | `search_raw` refused a type or parameter, or an id is not a valid FHIR id | See [Reading data](reading-data.md#patient-scoped-search) |
 

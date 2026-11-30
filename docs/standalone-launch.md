@@ -137,6 +137,7 @@ resumes the session later without signing in again.
 | --- | --- |
 | `profile=EpicProfile()` and others | A server with quirks; see [Servers and scopes](servers.md) |
 | `scope="..."` | Only when your registration allows less than the server advertises |
+| `extra_scopes=[...]` | Scopes your app needs on top of the derived ones; added once, after them |
 | `client_secret=` / `private_key=` | Only if the server registers your sign-in app as confidential |
 | `timeout=10.0` | Seconds for discovery and token requests |
 

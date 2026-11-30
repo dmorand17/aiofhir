@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from aiofhir.log import redact_text
+
+if TYPE_CHECKING:
+    from aiofhir.smart.tokens import TokenSet
 
 
 class AiofhirError(Exception):
@@ -44,3 +47,18 @@ class AuthExpired(AiofhirError):
 
     def __init__(self) -> None:
         super().__init__("Your health record connection expired. Please reconnect to continue.")
+
+
+class TokenPersistError(AiofhirError):
+    """`on_refresh` failed to save a refreshed token set.
+
+    The server has already issued the new set, and may have retired the old
+    refresh token, so the new set is on `tokens`: save it again, then build a new
+    `RefreshingToken` from it. The holder that raised keeps its old set. Neither
+    the message nor `repr()` includes a token; the save's own error is the
+    `__cause__`.
+    """
+
+    def __init__(self, tokens: TokenSet) -> None:
+        self.tokens = tokens
+        super().__init__("Saving the refreshed tokens failed; save `tokens` from this error.")

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from aiofhir.errors import AuthExpired
+from aiofhir.errors import AuthExpired, TokenPersistError
 
 logger = logging.getLogger(__name__)
 
@@ -122,9 +122,14 @@ class RefreshingToken:
             self._tokens.scope,
             self._tokens,
         )
-        self._tokens = refreshed
         if self._on_refresh is not None:
-            await self._on_refresh(refreshed)
+            # Save first, then switch: a set the app could not save must not be the
+            # only copy, and the old refresh token may already be retired.
+            try:
+                await self._on_refresh(refreshed)
+            except Exception as exc:
+                raise TokenPersistError(refreshed) from exc
+        self._tokens = refreshed
 
 
 class ClientCredentialsRequester(Protocol):
