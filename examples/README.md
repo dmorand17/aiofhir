@@ -1,10 +1,8 @@
 # Examples
 
-Each script is one of the flows in the [guides](../docs/README.md), as code you can run.
-
-Small scripts that use aiofhir against a real SMART on FHIR server. Each one
-reads its settings from environment variables and prints what it did. Tokens
-are never printed.
+Each script is one of the flows in the [guides](../docs/README.md), as code you
+can run against a real SMART on FHIR server. Each reads its settings from
+environment variables and prints what it did; tokens are never printed.
 
 | Script | Shows |
 | --- | --- |
@@ -19,16 +17,15 @@ Run them from the repo root after `just sync`, or anywhere `aiofhir` is installe
 
 ## Register a client first
 
-Register a SMART app on the server:
+Register the app each script plays as described in its guide's "Register your
+app" step: a public client for [`standalone_launch.py`](../docs/standalone-launch.md#1-register-your-app)
+and `saved_session.py` (redirect URI `http://localhost:8765/callback`, or set
+`REDIRECT_URI`), and a confidential client for
+[`backend_services.py`](../docs/backend-services.md#1-register-your-client).
 
-- For `standalone_launch.py` and `saved_session.py`: a **public** patient-facing
-  app (no secret; PKCE protects the code exchange) with the
-  `authorization_code` grant (and `refresh_token` for `saved_session.py`) and
-  the redirect URI `http://localhost:8765/callback`, or set `REDIRECT_URI` to
-  another localhost URL you registered.
-- For `backend_services.py`: a confidential backend client with the
-  `client_credentials` grant, and a client secret or a registered public key.
-  This is the only kind of client that should have a secret.
+To try them without registering anything, point them at the public
+[SMART Health IT launcher](https://launch.smarthealthit.org), which accepts any
+client id.
 
 ## Sign in, then resume
 

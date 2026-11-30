@@ -26,9 +26,8 @@ except FhirError as exc:
     print(exc.status, exc)  # the message is redacted; exc.outcome may hold PHI
 ```
 
-`FhirClient` retries 429, 502, 503 and 504 responses, timeouts and dropped
-connections twice (for reads and searches) before raising, and refreshes the
-token once on a 401.
+`FhirClient` retries some failures before raising; see
+[The FHIR client](reading-data.md#the-fhir-client) for which.
 
 ## Common problems
 

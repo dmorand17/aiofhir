@@ -36,64 +36,32 @@ response.
 ```bash
 pip install aiofhir                 # core: httpx only
 pip install "aiofhir[jwt]"          # private_key_jwt client authentication (PyJWT)
+uv add git+https://github.com/dmorand17/aiofhir --tag v0.3.1   # from GitHub, pinned
 ```
 
 Python 3.13 to 3.15.
 
-### From GitHub
+## 📖 Guides
 
-Install straight from the repository with uv. Pin a release tag for a
-reproducible build; uv records the source under `[tool.uv.sources]` in your
-`pyproject.toml`.
-
-```bash
-uv add git+https://github.com/dmorand17/aiofhir --tag v0.3.1                  # a release
-uv add git+https://github.com/dmorand17/aiofhir --branch main                 # latest main
-uv add git+https://github.com/dmorand17/aiofhir --tag v0.3.1 --extra jwt      # with an extra
-```
-
-Or as a requirement string, for example in `pyproject.toml` or with pip:
-
-```bash
-uv add "aiofhir[jwt] @ git+https://github.com/dmorand17/aiofhir@v0.3.1"
-pip install "aiofhir[jwt] @ git+https://github.com/dmorand17/aiofhir@v0.3.1"
-```
-
-`git+ssh://git@github.com/dmorand17/aiofhir` works the same way with an SSH key.
-
-## 📖 Usage
-
-Pick the guide for how your app gets access ([all guides](https://github.com/dmorand17/aiofhir/blob/main/docs/README.md)):
-
-| If… | Read |
-| --- | --- |
-| a patient or clinician signs in from your app | [Standalone launch](https://github.com/dmorand17/aiofhir/blob/main/docs/standalone-launch.md) |
-| an EHR opens your app from a patient's chart | [EHR launch](https://github.com/dmorand17/aiofhir/blob/main/docs/ehr-launch.md) |
-| your server needs data with no user (jobs, sync, exports) | [Backend services](https://github.com/dmorand17/aiofhir/blob/main/docs/backend-services.md) |
-
-Then ...
-- [Reading data](https://github.com/dmorand17/aiofhir/blob/main/docs/reading-data.md) (search, reads, paging)
-- [Managing tokens](https://github.com/dmorand17/aiofhir/blob/main/docs/tokens.md) (storage, refresh, several workers)
-- [Servers and scopes](https://github.com/dmorand17/aiofhir/blob/main/docs/servers.md)
-- [Troubleshooting](https://github.com/dmorand17/aiofhir/blob/main/docs/troubleshooting.md)
-- [Examples](https://github.com/dmorand17/aiofhir/tree/main/examples) (runnable scripts).
+Start from the [guides](https://github.com/dmorand17/aiofhir/blob/main/docs/README.md),
+by how your app gets access: a user signs in
+([standalone launch](https://github.com/dmorand17/aiofhir/blob/main/docs/standalone-launch.md)),
+an EHR opens your app ([EHR launch](https://github.com/dmorand17/aiofhir/blob/main/docs/ehr-launch.md)),
+or your server works alone ([backend services](https://github.com/dmorand17/aiofhir/blob/main/docs/backend-services.md)).
+Runnable versions are in [`examples/`](https://github.com/dmorand17/aiofhir/tree/main/examples).
 
 Epic and Oracle Health (Cerner) profiles are not yet verified against their
-sandboxes. Haste Health is verified live; see [`haste/`](https://github.com/dmorand17/aiofhir/tree/main/haste)
-for the seed and smoke scripts.
+sandboxes. Every flow is tested live against the public SMART Health IT launcher,
+and patient access policies against Haste Health.
 
 ## 🔒 Security model
 
 - The core library never stores tokens, and tokens never appear in `repr()`.
   Saving the `TokenSet` (and every refreshed one, through `on_refresh`) is the
   app's job; see [managing tokens](https://github.com/dmorand17/aiofhir/blob/main/docs/tokens.md).
-- Its own log lines and `FhirError` messages are redacted: tokens, person
-  references and person-identifying search values are replaced. The raw
-  OperationOutcome is on `FhirError.outcome`; it can hold PHI, so do not log it.
-- For your own handlers, add `aiofhir.log.RedactingFilter()` so messages and
-  tracebacks are redacted too, and keep `httpx` at `WARNING` (it logs full URLs).
-  Redaction is best effort: a bare id with no context cannot be recognized, so
-  still treat logs as sensitive.
+- aiofhir's log lines and `FhirError` messages are redacted (tokens, patient
+  references, identifying search values). Add the same filter to your own
+  handlers; see [troubleshooting](https://github.com/dmorand17/aiofhir/blob/main/docs/troubleshooting.md#keeping-your-own-logs-clean).
 - `PatientRecord.search_raw` adds `patient=` from the token itself, refuses a
   caller-supplied patient, and searches only types the CapabilityStatement says
   can be searched by patient.
@@ -134,57 +102,21 @@ You need [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/).
 
 ```bash
 git clone https://github.com/dmorand17/aiofhir && cd aiofhir
-just sync       # install the project, all extras and the dev tools from uv.lock
-cp .env.example .env   # settings for the demo, discover and the Haste tooling
-just check      # what CI runs: sync, lint, format check, mypy strict, pytest
+just sync       # the project, all extras and the dev tools, from uv.lock
+just check      # what CI runs: lint, format check, mypy strict, pytest
+just            # list every recipe
 ```
 
-Run `just` with no arguments to list every recipe.
+Unit tests need no network. `just test-launcher` runs every flow live against
+the public [SMART Health IT launcher](https://launch.smarthealthit.org), with no
+account. The Haste Health suite checks patient access policies and revocation;
+[`haste/README.md`](https://github.com/dmorand17/aiofhir/blob/main/haste/README.md)
+covers its setup (`just haste::…`).
 
-| Recipe | What it does |
-| --- | --- |
-| `just test [args]` | pytest; arguments pass through, for example `just test tests/test_capability.py -k scope` |
-| `just fix` | apply ruff autofixes and format |
-| `just lock` | refresh `uv.lock` after changing dependencies |
-| `just discover` | print a server's SMART endpoints, its resource types and the scope aiofhir would request, for `FHIR_BASE` |
-| `just demo` | a Streamlit app that signs in and searches each supported type; see [the examples](https://github.com/dmorand17/aiofhir/tree/main/examples#the-streamlit-demo) |
-
-### Live tests
-
-Unit tests use recorded fixtures and need no network. Two opt-in live suites run
-against real servers.
-
-**SMART Health IT launcher (the default).** [launch.smarthealthit.org](https://launch.smarthealthit.org)
-is a public SMART sandbox: no account, no setup. It runs standalone launch, EHR
-launch and backend services (with a private key the test makes) unattended,
-because the launcher can skip its login and consent pages:
-
-```bash
-just test-launcher
-```
-
-**Haste Health (security).** A seeded Haste project checks what a public
-sandbox can't: that a patient's access policy keeps them to their own record,
-and token revocation. [`haste/README.md`](https://github.com/dmorand17/aiofhir/blob/main/haste/README.md)
-covers setup.
-
-| Recipe | What it does |
-| --- | --- |
-| `just haste::seed` | load the provider bundles, the public smoke client, the test patient Walter White (`SEED_USER_ID` is his Haste User), and a second patient, Jesse Pinkman |
-| `just haste::smoke` | sign in as the patient in a browser and search each supported type; `SAVE_TOKENS=1` saves the token for the live tests |
-| `AIOFHIR_LIVE=1 just test tests/live` | the Haste live checks, using the saved token |
-| `just haste::check-policy` | check Walter's access policy through `$evaluate-policy`, and that the seed client needs its secret |
-| `just haste::post-bundle PATH` | post a bundle file (for example from `haste/bundles/`) as it is, and check every entry succeeded |
-| `just haste::seed-cleanup` | delete the admin seed client |
-
-### Releasing
-
-1. Add the changes under a new version in `CHANGELOG.md`, and set the same
-   version in `pyproject.toml` (the only place it is defined).
-2. Merge to `main` and let CI pass.
-3. Publish a GitHub release tagged `v<version>`. The release workflow checks that
-   the tag matches `pyproject.toml`, reruns the checks, and uploads to PyPI with
-   trusted publishing.
+**Releasing:** add the version to `CHANGELOG.md` and `pyproject.toml`, merge to
+`main`, then publish a GitHub release tagged `v<version>`. The release workflow
+runs the CI checks, checks the tag matches, and uploads to PyPI with trusted
+publishing.
 
 ## 📄 License
 

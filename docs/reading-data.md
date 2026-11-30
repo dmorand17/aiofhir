@@ -147,24 +147,10 @@ async for resource in fhir.iter_search(
 
 ### Handle errors
 
-```python
-from aiofhir import AuthExpired
-from aiofhir.errors import FhirError
-
-try:
-    patient = await fhir.read("Patient", tokens.patient)
-except FhirError as exc:
-    if exc.status == 404:
-        ...  # not found, or hidden by the token's scope
-    elif exc.status == 403:
-        ...  # the server's access policy refused it
-    else:
-        raise
-except AuthExpired:
-    ...  # sign in again
-```
-
-Retries for 429, 502, 503 and 504 responses happen before `FhirError` is raised.
+A failed read or search raises `FhirError` (after the retries described in
+[The FHIR client](#the-fhir-client)); `exc.status` is the HTTP status. What
+each error means, with a `try`/`except` you can copy, is in
+[Troubleshooting](troubleshooting.md#errors).
 
 ### Audit every request
 
