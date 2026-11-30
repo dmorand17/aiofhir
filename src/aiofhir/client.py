@@ -18,7 +18,6 @@ import httpx
 from aiofhir.errors import AuthExpired, FhirError
 from aiofhir.log import redact_params, redact_url
 from aiofhir.profiles.base import ServerProfile
-from aiofhir.profiles.generic import GenericProfile
 
 Json = dict[str, Any]
 Params = Mapping[str, str | Sequence[str]]
@@ -84,7 +83,7 @@ class FhirClient:
     ) -> None:
         self._base = fhir_base_url.rstrip("/")
         self._provider = provider
-        self.profile = profile or GenericProfile()
+        self.profile = profile or ServerProfile()
         self._semaphore = asyncio.Semaphore(max_concurrency)
         self._timeout = timeout
         self._sleep = sleep

@@ -3,17 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
-from aiofhir.profiles.base import ServerProfile, discovery_fallback
+from aiofhir.profiles.base import ServerProfile
 
 # Haste pages with `_offset` and returns no Bundle `next` link. Its default page is 50.
 _DEFAULT_PAGE = 50
 
 
 class HasteProfile(ServerProfile):
-    name = "haste"
-
     def next_page(
         self,
         params: Mapping[str, Sequence[str]],
@@ -35,8 +33,9 @@ class HasteProfile(ServerProfile):
         except (ValueError, IndexError):
             return [primary]
         path = f"/w/{tenant}/{project}/api/v1/.well-known/smart-configuration"
-        fallback = discovery_fallback(base, path)
-        return [primary] if fallback is None else [primary, fallback]
+        parsed = urlsplit(base.rstrip("/"))
+        fallback = urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
+        return [primary] if fallback == primary else [primary, fallback]
 
 
 def _first_int(values: Sequence[str] | None, default: int) -> int:

@@ -112,3 +112,10 @@ async def test_appointment_search_gains_lt_on_cerner() -> None:
 
 async def _no_sleep(_seconds: float) -> None:
     return None
+
+
+def test_the_generic_profile_is_the_base_profile() -> None:
+    from aiofhir.profiles import ServerProfile
+
+    assert GenericProfile is ServerProfile
+    assert isinstance(FhirClient("http://fhir.example/r4", StaticToken()).profile, ServerProfile)

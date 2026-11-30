@@ -11,8 +11,6 @@ logger = logging.getLogger(__name__)
 
 
 class EpicProfile(ServerProfile):
-    name = "epic"
-
     def adapt_search(
         self,
         resource: str,

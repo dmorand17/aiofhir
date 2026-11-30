@@ -17,8 +17,6 @@ _OPEN_UPPER = "lt9999-12-31T00:00:00Z"
 
 
 class CernerProfile(ServerProfile):
-    name = "cerner"
-
     def adapt_search(
         self,
         resource: str,

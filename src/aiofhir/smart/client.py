@@ -17,7 +17,6 @@ from aiofhir.capability import fetch_capability_statement, readable_types
 from aiofhir.errors import AuthExpired, DiscoveryError, StateMismatch, TokenError
 from aiofhir.log import redact_text
 from aiofhir.profiles.base import ServerProfile
-from aiofhir.profiles.generic import GenericProfile
 from aiofhir.smart.assertion import ASSERTION_TYPE, ClientAssertionKey
 from aiofhir.smart.discovery import SmartConfiguration, discover
 from aiofhir.smart.pkce import challenge_s256, make_state, make_verifier
@@ -81,7 +80,7 @@ class SmartClient:
         # needs that the server does not advertise). Appended, never derived.
         self.extra_scopes = tuple(part for item in extra_scopes for part in item.split())
         self.client_secret = client_secret
-        self.profile = profile or GenericProfile()
+        self.profile = profile or ServerProfile()
         self._clock = clock or (lambda: datetime.now(UTC))
         self.private_key = private_key
         self.ehr_launch = False

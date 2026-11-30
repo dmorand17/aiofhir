@@ -6,13 +6,14 @@ A `ServerProfile` holds one server's discovery, search and paging differences,
 so calling code has no vendor branches. Switching servers is one argument:
 
 ```python
-from aiofhir.profiles import CernerProfile, EpicProfile, GenericProfile, HasteProfile
+from aiofhir.profiles import CernerProfile, EpicProfile, HasteProfile, ServerProfile
 
 smart = SmartClient(base, client_id, redirect_uri, profile=HasteProfile())
 fhir = FhirClient(base, holder, profile=smart.profile)
 ```
 
-Profiles never choose scopes.
+Without `profile=`, aiofhir uses `ServerProfile()`, the generic behavior for
+any R4 server (`GenericProfile` is the same class). Profiles never choose scopes.
 
 ### What each profile changes
 
@@ -76,12 +77,10 @@ SMART configuration from a second path:
 ```python
 from collections.abc import Mapping, Sequence
 
-from aiofhir.profiles import GenericProfile
+from aiofhir.profiles import ServerProfile
 
 
-class MyServerProfile(GenericProfile):
-    name = "my-server"
-
+class MyServerProfile(ServerProfile):
     def discovery_paths(self, base: str) -> list[str]:
         return [*super().discovery_paths(base), f"{base.rstrip('/')}/smart/configuration"]
 

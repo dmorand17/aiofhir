@@ -7,6 +7,16 @@ change the API.
 
 ## [Unreleased]
 
+### Changed
+
+- `ServerProfile` is the generic profile, and is exported from
+  `aiofhir.profiles`. `GenericProfile` is now the same class.
+
+### Removed
+
+- The profiles' unused `name` attribute, and `aiofhir.profiles.base.discovery_fallback`
+  (its only caller, `HasteProfile`, builds the fallback itself).
+
 ## [0.3.1] - 2026-11-29
 
 ### Changed
