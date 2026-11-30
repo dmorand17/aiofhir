@@ -47,7 +47,7 @@ Json = dict[str, Any]
 Sleep = Callable[[float], Awaitable[None]]
 # FHIR R4 id syntax. The User id is written into the bundle as is, so anything
 # else is refused rather than escaped.
-_FHIR_ID = re.compile(r"^[A-Za-z0-9\-.]{1,64}$")
+FHIR_ID = re.compile(r"^[A-Za-z0-9\-.]{1,64}$")
 # Patient-compartment types in Walter's chart, by the element that names the
 # patient. His policy lets him read these by id and search them by type.
 COMPARTMENT_TYPES: dict[str, tuple[str, ...]] = {
@@ -88,14 +88,10 @@ def raise_if_token_rejected(response: httpx.Response, action: str) -> None:
         raise AdminTokenError(ADMIN_TOKEN_REJECTED.format(action=action))
 
 
-logger = logging.getLogger(__name__)
-
-
 @dataclass(frozen=True)
 class SeedResult:
     loaded_information: bool
     client_status: str
-    patient_id: str = PATIENT_ID
 
 
 def searchable_types() -> tuple[str, ...]:
@@ -107,7 +103,7 @@ def walter_bundle(user_id: str | None = None) -> Json:
     """``bundles/walter-white.json``, with ``user_id`` as his User when given."""
     text = WALTER_BUNDLE.read_text()
     if user_id is not None:
-        if not _FHIR_ID.match(user_id):
+        if not FHIR_ID.match(user_id):
             raise ValueError("the User id is not a FHIR id")
         text = text.replace(USER_PLACEHOLDER, user_id)
     bundle: Json = json.loads(text)
@@ -116,10 +112,7 @@ def walter_bundle(user_id: str | None = None) -> Json:
 
 def walter_resources() -> dict[str, Json]:
     """Every resource in Walter's bundle, by ``Type/id``."""
-    return {
-        f"{entry['resource']['resourceType']}/{entry['resource']['id']}": entry["resource"]
-        for entry in walter_bundle()["entry"]
-    }
+    return by_key(walter_bundle())
 
 
 def other_bundle() -> Json:
@@ -130,9 +123,14 @@ def other_bundle() -> Json:
 
 def other_resources() -> dict[str, Json]:
     """Every resource in Jesse Pinkman's bundle, by ``Type/id``."""
+    return by_key(other_bundle())
+
+
+def by_key(bundle: Mapping[str, Any]) -> dict[str, Json]:
+    """A bundle's resources, by ``Type/id``."""
     return {
         f"{entry['resource']['resourceType']}/{entry['resource']['id']}": entry["resource"]
-        for entry in other_bundle()["entry"]
+        for entry in bundle["entry"]
     }
 
 
@@ -174,8 +172,8 @@ async def apply_seed(
             http, root, token, practitioner_bundle, hospital_bundle, sleep
         )
     client_status = await _ensure_client(http, root, token, configuration)
-    await _post_bundle(http, root, token, other_bundle())
-    await _post_bundle(http, root, token, walter_bundle(user_id))
+    await post_bundle(http, root, token, other_bundle())
+    await post_bundle(http, root, token, walter_bundle(user_id))
     return SeedResult(loaded_information=loaded, client_status=client_status)
 
 
@@ -188,8 +186,8 @@ async def _ensure_information(
     sleep: Sleep = asyncio.sleep,
 ) -> bool:
     if hospital_bundle is not None:
-        await _post_bundle(http, base, token, hospital_bundle)
-    await _post_bundle(http, base, token, practitioner_bundle)
+        await post_bundle(http, base, token, hospital_bundle)
+    await post_bundle(http, base, token, practitioner_bundle)
     queries = _practitioner_queries(practitioner_bundle)
     for attempt in range(10):
         if attempt:
@@ -235,7 +233,7 @@ async def delete_seed_client(
 ) -> bool:
     """Delete the admin seed client. Returns False when it was already gone."""
     response = await http.delete(
-        f"{base.rstrip('/')}/ClientApplication/{client_id}", headers=_headers(token)
+        f"{base.rstrip('/')}/ClientApplication/{client_id}", headers=headers(token)
     )
     raise_if_token_rejected(response, "delete the seed client")
     if response.status_code == 404:
@@ -256,7 +254,7 @@ async def _ensure_client(
     Returns ``"created"``, ``"made public"`` or ``"unchanged"``.
     """
     url = f"{base}/ClientApplication/{CLIENT_ID}"
-    response = await http.get(url, headers=_headers(token))
+    response = await http.get(url, headers=headers(token))
     raise_if_token_rejected(response, "look up the smoke client")
     if response.status_code == 200:
         current = response.json()
@@ -268,7 +266,7 @@ async def _ensure_client(
     else:
         raise RuntimeError(f"client lookup failed ({response.status_code})")
     written = await http.put(
-        url, json=build_client_application(configuration), headers=_headers(token)
+        url, json=build_client_application(configuration), headers=headers(token)
     )
     raise_if_token_rejected(written, "write the smoke client")
     if written.status_code >= 400:
@@ -287,7 +285,7 @@ async def _total(
     response = await http.get(
         f"{base}/{resource_type}",
         params=query,
-        headers=_headers(token),
+        headers=headers(token),
     )
     raise_if_token_rejected(response, f"search {resource_type}")
     if response.status_code >= 400:
@@ -297,18 +295,18 @@ async def _total(
     return total if isinstance(total, int) else 0
 
 
-async def _post_bundle(
+async def post_bundle(
     http: httpx.AsyncClient,
     base: str,
     token: str,
     bundle: Mapping[str, Any],
 ) -> None:
     logger.info("posting bundle (%s entries)", len(bundle.get("entry") or []))
-    response = await http.post(base, json=dict(bundle), headers=_headers(token))
+    response = await http.post(base, json=dict(bundle), headers=headers(token))
     logger.debug("POST bundle status=%s", response.status_code)
     raise_if_token_rejected(response, "post a bundle")
     if response.status_code >= 400:
-        reason = _diagnostics(response)
+        reason = diagnostics(response)
         raise RuntimeError(
             f"bundle post failed ({response.status_code})" + (f": {reason}" if reason else "")
         )
@@ -326,7 +324,7 @@ async def _post_bundle(
         )
 
 
-def _diagnostics(response: httpx.Response) -> str:
+def diagnostics(response: httpx.Response) -> str:
     """The OperationOutcome's messages, shortened: why Haste refused a request."""
     try:
         body = response.json()
@@ -342,7 +340,7 @@ def _diagnostics(response: httpx.Response) -> str:
     return "; ".join(text for text in texts if text)[:300]
 
 
-def _headers(token: str) -> dict[str, str]:
+def headers(token: str) -> dict[str, str]:
     return {
         "Authorization": f"Bearer {token}",
         "Accept": "application/fhir+json",

@@ -18,25 +18,20 @@ import httpx
 
 from aiofhir.scrub import scrub
 from haste.env import ROOT, start_script
-from haste.login import load_tokens
+from haste.login import TOKENS_PATH, load_tokens
+from haste.seeding import headers as fhir_headers
 
-_ROOT = ROOT
-OUT = _ROOT / "tests" / "fixtures" / "haste"
+OUT = ROOT / "tests" / "fixtures" / "haste"
 EXAMPLE_PATIENT = "example-patient"
 # File name -> (path under the FHIR base, search params). "{patient}" is replaced.
 SEARCHES: dict[str, tuple[str, dict[str, str]]] = {
     "appointment-search.json": ("Appointment", {"patient": "{patient}"}),
     "medicationrequest-search.json": ("MedicationRequest", {"patient": "{patient}"}),
-    "medication-med-remote.json": ("Medication/med-remote", {}),
     "allergyintolerance-search.json": ("AllergyIntolerance", {"patient": "{patient}"}),
     "condition-search.json": ("Condition", {"patient": "{patient}"}),
     "observation-search.json": (
         "Observation",
         {"patient": "{patient}", "category": "laboratory"},
-    ),
-    "vital-signs-search.json": (
-        "Observation",
-        {"patient": "{patient}", "category": "vital-signs"},
     ),
     "immunization-search.json": ("Immunization", {"patient": "{patient}"}),
     "encounter-search.json": ("Encounter", {"patient": "{patient}"}),
@@ -61,14 +56,14 @@ def deidentify(body: Any, patient_id: str) -> str:
 async def _main() -> None:
     start_script()
     base = os.environ.get("FHIR_BASE", "").strip().rstrip("/")
-    path = _ROOT / "haste" / ".tokens.json"
+    path = TOKENS_PATH
     if not base or not path.exists():
         print("Set FHIR_BASE and run SAVE_TOKENS=1 just smoke first.", file=sys.stderr)
         raise SystemExit(1)
     tokens = load_tokens(path)
     if not tokens.patient:
         raise SystemExit("the saved token has no patient")
-    headers = {"Authorization": f"Bearer {tokens.access_token}", "Accept": "application/fhir+json"}
+    headers = fhir_headers(tokens.access_token)
     secrets = [tokens.access_token, tokens.refresh_token or "", tokens.id_token or ""]
     outputs: dict[str, str] = {}
     async with httpx.AsyncClient(timeout=30.0) as http:

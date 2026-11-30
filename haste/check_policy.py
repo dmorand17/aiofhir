@@ -22,14 +22,13 @@ Exits 1 when any check fails. Tokens are never printed.
 from __future__ import annotations
 
 import asyncio
-import os
 import sys
 
 import httpx
 
 from aiofhir.profiles import HasteProfile
 from aiofhir.smart.discovery import discover
-from haste.env import start_script
+from haste.env import required_env, start_script
 from haste.policy_check import (
     client_is_confidential,
     describe_claims,
@@ -44,18 +43,10 @@ from haste.seed import admin_token
 from haste.seeding import READ_POLICY_ID, SEED_CLIENT_ID, AdminTokenError
 
 
-def _env(name: str) -> str:
-    value = os.environ.get(name, "").strip()
-    if not value:
-        print(f"Set {name}.", file=sys.stderr)
-        raise SystemExit(1)
-    return value
-
-
 async def _main() -> int:
     start_script()
-    base = _env("FHIR_BASE").rstrip("/")
-    user_id = _env("SEED_USER_ID")
+    base = required_env("FHIR_BASE").rstrip("/")
+    user_id = required_env("SEED_USER_ID")
     failed = False
     async with httpx.AsyncClient(timeout=30.0) as http:
         configuration = await discover(base, HasteProfile(), http)

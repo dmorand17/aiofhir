@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import stat
 from pathlib import Path
@@ -19,20 +18,10 @@ from aiofhir.log import (
     redact_params,
     redact_url,
 )
+from tests.helpers import STATEMENT, StaticToken
 
 HASTE = "https://api.haste.health/w/livekit/proj/api/v1/fhir"
 BASE = "http://fhir.example/r4"
-STATEMENT = json.loads(
-    (Path(__file__).parent / "fixtures" / "capability-statement.json").read_text()
-)
-
-
-class _Tokens:
-    async def get(self) -> str:
-        return "access-secret"
-
-    async def refresh(self, stale: str | None = None) -> str:
-        return "access-secret"
 
 
 def _bundle(resources: list[dict[str, object]], next_url: str | None = None) -> dict[str, Any]:
@@ -59,7 +48,7 @@ async def test_next_link_outside_the_base_is_not_followed(next_url: str) -> None
     with respx.mock(assert_all_called=False) as mock:
         mock.get(f"{HASTE}/Observation").respond(200, json=_bundle([], next_url))
         other = mock.route(host__regex=".*").respond(200, json=_bundle([]))
-        async with FhirClient(HASTE, _Tokens()) as fhir:
+        async with FhirClient(HASTE, StaticToken("access-secret")) as fhir:
             result = await fhir.search("Observation", {"category": "laboratory"})
     assert other.call_count == 0
     assert any("outside the FHIR base" in warning for warning in result.warnings)
@@ -73,7 +62,7 @@ async def test_next_link_under_the_base_is_followed() -> None:
                 respx.MockResponse(200, json=_bundle([])),
             ]
         )
-        async with FhirClient(HASTE, _Tokens()) as fhir:
+        async with FhirClient(HASTE, StaticToken("access-secret")) as fhir:
             await fhir.search("Observation")
     assert route.call_count == 2
 
@@ -81,13 +70,13 @@ async def test_next_link_under_the_base_is_followed() -> None:
 # S2: ids and types are validated; references are parsed, not split.
 @pytest.mark.parametrize("resource_id", ["../Account/1", "x?_format=xml", "a/b", "..", ""])
 async def test_read_refuses_ids_that_change_the_path(resource_id: str) -> None:
-    async with FhirClient(BASE, _Tokens()) as fhir:
+    async with FhirClient(BASE, StaticToken("access-secret")) as fhir:
         with pytest.raises(ValueError):
             await fhir.read("Medication", resource_id)
 
 
 async def test_read_refuses_a_bad_resource_type() -> None:
-    async with FhirClient(BASE, _Tokens()) as fhir:
+    async with FhirClient(BASE, StaticToken("access-secret")) as fhir:
         with pytest.raises(ValueError):
             await fhir.read("../Account", "1")
 
@@ -107,7 +96,7 @@ async def test_read_refuses_a_bad_resource_type() -> None:
     ],
 )
 async def test_search_raw_refuses_widening_parameters(params: dict[str, str]) -> None:
-    async with FhirClient(BASE, _Tokens()) as fhir:
+    async with FhirClient(BASE, StaticToken("access-secret")) as fhir:
         record = PatientRecord(fhir, patient_id="pt-1")
         with pytest.raises(ValueError):
             await record.search_raw("Observation", params)
@@ -119,7 +108,7 @@ async def test_search_raw_patient_uses_id_and_medication_is_not_searchable() -> 
         route = respx.get(f"{BASE}/Patient").respond(
             200, json=_bundle([{"resourceType": "Patient", "id": "pt-1"}])
         )
-        async with FhirClient(BASE, _Tokens()) as fhir:
+        async with FhirClient(BASE, StaticToken("access-secret")) as fhir:
             record = PatientRecord(fhir, patient_id="pt-1")
             await record.search_raw("Patient")
             with pytest.raises(ValueError):
@@ -141,7 +130,7 @@ async def test_search_raw_drops_resources_of_other_types() -> None:
                 ]
             ),
         )
-        async with FhirClient(BASE, _Tokens()) as fhir:
+        async with FhirClient(BASE, StaticToken("access-secret")) as fhir:
             record = PatientRecord(fhir, patient_id="pt-1")
             result = await record.search_raw("Observation")
     assert [item["id"] for item in result.resources] == ["o1"]
@@ -188,7 +177,7 @@ async def test_read_debug_log_hides_the_patient_id_in_the_path(caplog: LogCaptur
     caplog.set_level(logging.DEBUG, logger="aiofhir.client")
     with respx.mock:
         respx.get(f"{BASE}/Patient/pt-secret").respond(200, json={"resourceType": "Patient"})
-        async with FhirClient(BASE, _Tokens()) as fhir:
+        async with FhirClient(BASE, StaticToken("access-secret")) as fhir:
             await fhir.read("Patient", "pt-secret")
     assert "pt-secret" not in caplog.text
 

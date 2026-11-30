@@ -11,8 +11,8 @@ from haste.policy_check import evaluate_case, policy_cases, policy_exists
 from haste.seeding import (
     SEED_CLIENT_ID,
     AdminTokenError,
-    _post_bundle,
     delete_seed_client,
+    post_bundle,
     raise_if_token_rejected,
 )
 
@@ -34,7 +34,7 @@ async def test_bundle_post_401_explains_the_expired_token() -> None:
         mock.post(BASE).respond(401, json={"resourceType": "OperationOutcome"})
         async with httpx.AsyncClient() as http:
             with pytest.raises(AdminTokenError, match="post a bundle") as exc:
-                await _post_bundle(http, BASE, TOKEN, {"resourceType": "Bundle", "entry": []})
+                await post_bundle(http, BASE, TOKEN, {"resourceType": "Bundle", "entry": []})
     _assert_helpful(exc)
 
 
@@ -43,7 +43,7 @@ async def test_bundle_post_other_errors_keep_the_status() -> None:
         mock.post(BASE).respond(403)
         async with httpx.AsyncClient() as http:
             with pytest.raises(RuntimeError, match=r"bundle post failed \(403\)") as exc:
-                await _post_bundle(http, BASE, TOKEN, {"resourceType": "Bundle", "entry": []})
+                await post_bundle(http, BASE, TOKEN, {"resourceType": "Bundle", "entry": []})
     assert not isinstance(exc.value, AdminTokenError)
 
 

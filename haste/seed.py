@@ -30,7 +30,6 @@ import asyncio
 import json
 import logging
 import os
-import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -42,10 +41,12 @@ from aiofhir.profiles import HasteProfile
 from aiofhir.scrub import scrub
 from aiofhir.smart import SmartClient
 from aiofhir.smart.discovery import discover
-from haste.env import ROOT, load_env, start_script
+from haste.env import ROOT, load_env, required_env, start_script
 from haste.login import save_env_value
 from haste.seeding import (
     CLIENT_ID,
+    FHIR_ID,
+    PATIENT_ID,
     SEED_CLIENT_ID,
     AdminTokenError,
     apply_seed,
@@ -55,18 +56,7 @@ from haste.seeding import (
 # What the admin seed client (bundles/create-seed-client.json) may request.
 SEED_SCOPE = "system/*.cruds"
 
-_ROOT = ROOT
-_FHIR_ID = re.compile(r"^[A-Za-z0-9\-.]{1,64}$")
 logger = logging.getLogger("haste.seed")
-
-
-def _env(name: str) -> str:
-    load_env()
-    value = os.environ.get(name, "").strip()
-    if not value:
-        print(f"Set {name}.", file=sys.stderr)
-        raise SystemExit(1)
-    return value
 
 
 def _optional_bundle(directory: str, prefix: str) -> dict[str, Any] | None:
@@ -98,7 +88,11 @@ async def admin_token() -> str:
         )
         raise SystemExit(1)
     smart = SmartClient(
-        _env("FHIR_BASE"), client_id, redirect_uri="", client_secret=secret, profile=HasteProfile()
+        required_env("FHIR_BASE"),
+        client_id,
+        redirect_uri="",
+        client_secret=secret,
+        profile=HasteProfile(),
     )
     scope = os.environ.get("SCOPE", "").strip() or SEED_SCOPE
     try:
@@ -108,14 +102,14 @@ async def admin_token() -> str:
             f"{exc}. Check SEED_CLIENT_ID and SEED_CLIENT_SECRET against the seed client."
         ) from exc
     if os.environ.get("SAVE_HASTE_TOKEN", "").strip() == "1":
-        save_env_value(_ROOT / ".env", "HASTE_TOKEN", tokens.access_token)
+        save_env_value(ROOT / ".env", "HASTE_TOKEN", tokens.access_token)
         print("Saved HASTE_TOKEN to .env (mode 600). Remove it when you are done seeding.")
     return tokens.access_token
 
 
 async def _cleanup_client() -> None:
     start_script()
-    base = _env("FHIR_BASE")
+    base = required_env("FHIR_BASE")
     token = await admin_token()
     async with httpx.AsyncClient(timeout=30.0) as http:
         deleted = await delete_seed_client(http, base, token)
@@ -131,7 +125,7 @@ async def _cleanup_client() -> None:
 def _seed_user_id() -> str:
     """Walter's Haste User. The seed links it to him; it never creates Users."""
     user_id = os.environ.get("SEED_USER_ID", "").strip()
-    if not _FHIR_ID.match(user_id):
+    if not FHIR_ID.match(user_id):
         print(
             "Set SEED_USER_ID to the id of Walter White's Haste User: invite a new User "
             "with the member role in the Haste admin console, accept the email, and use "
@@ -144,7 +138,7 @@ def _seed_user_id() -> str:
 
 async def _main() -> None:
     start_script()
-    base = _env("FHIR_BASE")
+    base = required_env("FHIR_BASE")
     token = await admin_token()
     synthea = os.environ.get("SYNTHEA_DIR", "").strip()
     logger.info("seeding %s", base.rstrip("/"))
@@ -162,7 +156,7 @@ async def _main() -> None:
     lines = [
         f"providers: {'loaded' if result.loaded_information else 'skipped'}",
         f"client_id: {CLIENT_ID} ({result.client_status})",
-        f"patient: Patient/{result.patient_id} (bundles/walter-white.json)",
+        f"patient: Patient/{PATIENT_ID} (bundles/walter-white.json)",
     ]
     print(scrub("\n".join(lines)))
 

@@ -106,15 +106,12 @@ class FhirClient:
 
     async def read(self, resource_type: str, resource_id: str) -> Json:
         check_resource_type(resource_type)
-        if not _RESOURCE_ID.match(resource_id) or resource_id in {".", ".."}:
-            raise ValueError("not a valid FHIR resource id")
+        _check_ids("not a valid FHIR resource id", resource_id)
         return _json_object(await self._send("GET", f"{self._base}/{resource_type}/{resource_id}"))
 
     async def vread(self, resource_type: str, resource_id: str, version_id: str) -> Json:
         check_resource_type(resource_type)
-        for value in (resource_id, version_id):
-            if not _RESOURCE_ID.match(value) or value in {".", ".."}:
-                raise ValueError("not a valid FHIR resource or version id")
+        _check_ids("not a valid FHIR resource or version id", resource_id, version_id)
         url = f"{self._base}/{resource_type}/{resource_id}/_history/{version_id}"
         return _json_object(await self._send("GET", url))
 
@@ -177,31 +174,27 @@ class FhirClient:
                 # Offset paging over changing data can return a record twice.
                 warnings = [*warnings, f"dropped {repeated} resources repeated across pages"]
             pages += 1
+            # The next page: a `next` link, or (servers without links, like Haste)
+            # parameters from the profile. None stops.
+            step: tuple[str, dict[str, list[str]] | None] | None = None
             nxt = _next_link(body, url)
-            truncated = False
             if nxt is None:
-                # Servers without `next` links (Haste) page by parameters instead.
                 following = None if by_link else self.profile.next_page(query or {}, len(resources))
-                if following is None:
-                    url = None
-                elif pages >= max_pages:
-                    logger.debug("stopping after %s pages", max_pages)
-                    truncated = True
-                    url = None
-                else:
-                    query = following
-            elif not _within_base(self._base, nxt):
+                if following is not None:
+                    step = (url, following)
+            elif _within_base(self._base, nxt):
+                step = (nxt, None)
+            else:
                 logger.debug("ignoring next link outside the FHIR base")
                 warnings = [*warnings, _OUTSIDE_BASE]
-                url = None
-            elif pages >= max_pages:
+            truncated = step is not None and pages >= max_pages
+            if truncated:
                 logger.debug("stopping after %s pages", max_pages)
-                truncated = True
+            if step is None or truncated:
                 url = None
             else:
-                url = nxt
-                query = None
-                by_link = True
+                url, query = step
+                by_link = by_link or query is None
             yield SearchResult(tuple(resources), tuple(warnings), truncated)
 
     async def _send(
@@ -232,32 +225,20 @@ class FhirClient:
                         self._http.request(method, url, params=params, data=form, headers=headers),
                         self._timeout,
                     )
-            except (TimeoutError, httpx.TimeoutException) as exc:
-                logger.debug("%s %s timed out", method, safe_url)
-                await self._emit(method, safe_url, safe_params, None, attempt, started, "timeout")
-                if retryable and retries < _MAX_RETRIES:
-                    logger.info("retrying %s %s after a timeout", method, safe_url)
+            except (TimeoutError, httpx.HTTPError) as exc:
+                timed_out = isinstance(exc, TimeoutError | httpx.TimeoutException)
+                logger.debug("%s %s %s", method, safe_url, "timed out" if timed_out else "failed")
+                error = "timeout" if timed_out else "request failed"
+                await self._emit(method, safe_url, safe_params, None, attempt, started, error)
+                # Dropped connections and timeouts are worth retrying; other errors are not.
+                transient = timed_out or isinstance(exc, httpx.TransportError)
+                if transient and retryable and retries < _MAX_RETRIES:
+                    cause = "a timeout" if timed_out else type(exc).__name__
+                    logger.info("retrying %s %s after %s", method, safe_url, cause)
                     await self._sleep(self._delay(None, retries))
                     retries += 1
                     continue
-                raise FhirError(0, "request timed out") from exc
-            except httpx.TransportError as exc:
-                logger.debug("%s %s failed", method, safe_url)
-                await self._emit(
-                    method, safe_url, safe_params, None, attempt, started, "request failed"
-                )
-                if retryable and retries < _MAX_RETRIES:
-                    logger.info("retrying %s %s after %s", method, safe_url, type(exc).__name__)
-                    await self._sleep(self._delay(None, retries))
-                    retries += 1
-                    continue
-                raise FhirError(0, "request failed") from exc
-            except httpx.HTTPError as exc:
-                logger.debug("%s %s failed", method, safe_url)
-                await self._emit(
-                    method, safe_url, safe_params, None, attempt, started, "request failed"
-                )
-                raise FhirError(0, "request failed") from exc
+                raise FhirError(0, "request timed out" if timed_out else "request failed") from exc
             logger.debug("%s %s status=%s", method, safe_url, response.status_code)
             await self._emit(method, safe_url, safe_params, response.status_code, attempt, started)
             if response.status_code == 401:
@@ -382,6 +363,12 @@ def _next_link(body: object, current: str) -> str | None:
         if isinstance(target, str) and target:
             return urljoin(current, target)
     return None
+
+
+def _check_ids(message: str, *values: str) -> None:
+    for value in values:
+        if not _RESOURCE_ID.match(value) or value in {".", ".."}:
+            raise ValueError(message)
 
 
 def check_resource_type(resource_type: str) -> None:

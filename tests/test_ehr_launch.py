@@ -8,7 +8,6 @@ import pytest
 import respx
 
 from aiofhir.smart import SmartClient, parse_ehr_launch
-from aiofhir.smart.discovery import clear_discovery_cache
 
 ISS = "https://ehr.example/fhir/r4"
 TOKEN = "https://ehr.example/oauth2/token"
@@ -28,11 +27,6 @@ def _config() -> dict[str, object]:
         ],
         "token_endpoint_auth_methods_supported": ["none"],
     }
-
-
-@pytest.fixture(autouse=True)
-def _fresh_discovery() -> None:
-    clear_discovery_cache()
 
 
 def _ehr_client() -> SmartClient:

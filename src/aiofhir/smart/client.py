@@ -82,6 +82,8 @@ class SmartClient:
         self.private_key = private_key
         self.ehr_launch = False
         self._timeout = timeout
+        # The CapabilityStatement's readable types, read once per client when needed.
+        self._readable_types: tuple[str, ...] | None = None
 
     @classmethod
     def for_ehr_launch(
@@ -123,8 +125,9 @@ class SmartClient:
             raise ValueError("an EHR launch needs the launch value from the launch URL")
         if launch and not self.ehr_launch:
             raise ValueError("use SmartClient.for_ehr_launch for an EHR launch")
-        configuration = await self._configuration()
-        scope = await self._scope(configuration)
+        async with self._http() as http:
+            configuration = await self._configuration(http)
+            scope = await self._scope(configuration, http)
         logger.info("preparing authorization request for %s", self.client_id)
         logger.debug("authorization scope %s", scope)
         state = make_state()
@@ -149,18 +152,20 @@ class SmartClient:
         )
 
     async def exchange_code(self, code: str, verifier: str) -> TokenSet:
-        configuration = await self._configuration()
-        scope = await self._scope(configuration)
-        logger.info("exchanging authorization code for %s", self.client_id)
-        body = await self._token_request(
-            configuration,
-            {
-                "grant_type": "authorization_code",
-                "code": code,
-                "redirect_uri": self.redirect_uri,
-                "code_verifier": verifier,
-            },
-        )
+        async with self._http() as http:
+            configuration = await self._configuration(http)
+            scope = await self._scope(configuration, http)
+            logger.info("exchanging authorization code for %s", self.client_id)
+            body = await self._token_request(
+                configuration,
+                {
+                    "grant_type": "authorization_code",
+                    "code": code,
+                    "redirect_uri": self.redirect_uri,
+                    "code_verifier": verifier,
+                },
+                http,
+            )
         return self._token_set(body, scope)
 
     async def exchange_refresh(
@@ -176,11 +181,13 @@ class SmartClient:
         A refresh that names a different patient is refused.
         """
         logger.info("refreshing access token for %s", self.client_id)
-        configuration = await self._configuration()
-        body = await self._token_request(
-            configuration,
-            {"grant_type": "refresh_token", "refresh_token": refresh_token},
-        )
+        async with self._http() as http:
+            configuration = await self._configuration(http)
+            body = await self._token_request(
+                configuration,
+                {"grant_type": "refresh_token", "refresh_token": refresh_token},
+                http,
+            )
         refreshed = self._token_set(body, scope, refresh_token, require_patient=False)
         if previous is None:
             return refreshed
@@ -195,42 +202,49 @@ class SmartClient:
         """
         if self.private_key is None and not self.client_secret:
             raise TokenError("client_credentials needs a confidential client")
-        configuration = await self._configuration()
-        requested = scope
-        if requested is None:
-            resources = await self._resource_types(configuration, system=True)
-            requested = system_scopes_from_capabilities(configuration, resources)
-        logger.info("requesting a client_credentials token for %s", self.client_id)
-        body = await self._token_request(
-            configuration, {"grant_type": "client_credentials", "scope": requested}
-        )
+        async with self._http() as http:
+            configuration = await self._configuration(http)
+            requested = scope
+            if requested is None:
+                resources = await self._resource_types(configuration, http, system=True)
+                requested = system_scopes_from_capabilities(configuration, resources)
+            logger.info("requesting a client_credentials token for %s", self.client_id)
+            body = await self._token_request(
+                configuration, {"grant_type": "client_credentials", "scope": requested}, http
+            )
         return self._token_set(body, requested, require_patient=False)
 
-    async def _scope(self, configuration: SmartConfiguration) -> str:
+    def _http(self) -> httpx.AsyncClient:
+        """One connection for the discovery, metadata and token requests of a call."""
+        return httpx.AsyncClient(timeout=self._timeout)
+
+    async def _scope(self, configuration: SmartConfiguration, http: httpx.AsyncClient) -> str:
         if self.scope is not None:
             return self.scope
-        resources = await self._resource_types(configuration)
+        resources = await self._resource_types(configuration, http)
         return scopes_from_capabilities(
             configuration, ehr_launch=self.ehr_launch, resources=resources
         )
 
     async def _resource_types(
-        self, configuration: SmartConfiguration, *, system: bool = False
+        self, configuration: SmartConfiguration, http: httpx.AsyncClient, *, system: bool = False
     ) -> tuple[str, ...]:
         """The CapabilityStatement's readable types, fetched only when no wildcard is allowed."""
         if lists_wildcard(configuration, system=system):
             return ()
-        async with httpx.AsyncClient(timeout=self._timeout) as http:
-            return readable_types(await fetch_capability_statement(self.base, http))
+        if self._readable_types is None:
+            statement = await fetch_capability_statement(self.base, http)
+            self._readable_types = readable_types(statement)
+        return self._readable_types
 
-    async def _configuration(self) -> SmartConfiguration:
-        async with httpx.AsyncClient(timeout=self._timeout) as http:
-            return await discover(self.base, self.profile, http)
+    async def _configuration(self, http: httpx.AsyncClient) -> SmartConfiguration:
+        return await discover(self.base, self.profile, http)
 
     async def _token_request(
         self,
         configuration: SmartConfiguration,
         fields: Mapping[str, str],
+        http: httpx.AsyncClient,
     ) -> dict[str, Any]:
         data = {"client_id": self.client_id, **fields}
         headers: dict[str, str] = {}
@@ -246,8 +260,7 @@ class SmartClient:
         elif self.client_secret and _supports(configuration, "client_secret_post"):
             data["client_secret"] = self.client_secret
         try:
-            async with httpx.AsyncClient(timeout=self._timeout) as http:
-                response = await http.post(configuration.token_endpoint, data=data, headers=headers)
+            response = await http.post(configuration.token_endpoint, data=data, headers=headers)
         except httpx.HTTPError as exc:
             raise TokenError("token request failed") from exc
         grant = fields["grant_type"]

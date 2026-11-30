@@ -14,15 +14,14 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import sys
 from pathlib import Path
 
 import httpx
 
-from haste.env import start_script
+from haste.env import required_env, start_script
 from haste.seed import admin_token
-from haste.seeding import AdminTokenError, _post_bundle
+from haste.seeding import AdminTokenError, post_bundle
 
 PLACEHOLDER = "REPLACE_WITH_"
 
@@ -37,13 +36,11 @@ async def post(path: Path) -> str:
     bundle = json.loads(text)
     if not isinstance(bundle, dict) or bundle.get("resourceType") != "Bundle":
         raise SystemExit(f"{path} is not a FHIR Bundle.")
-    base = os.environ.get("FHIR_BASE", "").strip()
-    if not base:
-        raise SystemExit("Set FHIR_BASE.")
+    base = required_env("FHIR_BASE")
     token = await admin_token()
     try:
         async with httpx.AsyncClient(timeout=30.0) as http:
-            await _post_bundle(http, base, token, bundle)
+            await post_bundle(http, base, token, bundle)
     except httpx.HTTPError as exc:
         raise SystemExit(f"Posting {path.name} got no response ({type(exc).__name__}).") from exc
     except (AdminTokenError, RuntimeError) as exc:

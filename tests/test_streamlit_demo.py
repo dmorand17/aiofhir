@@ -14,17 +14,15 @@ pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 from aiofhir.smart import TokenSet  # noqa: E402
-from aiofhir.smart.discovery import clear_discovery_cache  # noqa: E402
+from tests.helpers import STATEMENT
 
 APP = str(Path(__file__).parents[1] / "examples" / "streamlit_app.py")
 FIXTURES = Path(__file__).parent / "fixtures" / "haste"
-_STATEMENT = json.loads((FIXTURES.parent / "capability-statement.json").read_text())
 BASE = "https://fhir.example/r4"
 
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch: pytest.MonkeyPatch) -> None:
-    clear_discovery_cache()
     monkeypatch.setenv("FHIR_BASE", BASE)
     monkeypatch.setenv("AIOFHIR_PROFILE", "generic")
     monkeypatch.setenv("SMOKE_CLIENT_ID", "demo-app")
@@ -66,7 +64,7 @@ def test_a_signed_in_session_searches_every_patient_type() -> None:
         fhir_user=None,
     )
     with respx.mock:
-        respx.get(f"{BASE}/metadata").respond(200, json=_STATEMENT)
+        respx.get(f"{BASE}/metadata").respond(200, json=STATEMENT)
         for resource in (
             "Appointment",
             "MedicationRequest",

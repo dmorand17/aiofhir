@@ -9,29 +9,17 @@ import respx
 from aiofhir import FhirClient
 from aiofhir.errors import DiscoveryError, FhirError
 from aiofhir.profiles import GenericProfile, HasteProfile
-from aiofhir.smart.discovery import clear_discovery_cache, discover
+from aiofhir.smart.discovery import discover
+from tests.helpers import StaticToken
 
 BASE = "http://fhir.example/r4"
 HTML = "<html><body>Proxy login</body></html>"
 
 
-class _Tokens:
-    async def get(self) -> str:
-        return "tok"
-
-    async def refresh(self, stale: str | None = None) -> str:
-        return "tok"
-
-
-@pytest.fixture(autouse=True)
-def _fresh_cache() -> None:
-    clear_discovery_cache()
-
-
 async def test_read_with_html_body_raises_fhir_error() -> None:
     with respx.mock:
         respx.get(f"{BASE}/Patient/p1").respond(200, text=HTML)
-        async with FhirClient(BASE, _Tokens()) as fhir:
+        async with FhirClient(BASE, StaticToken("tok")) as fhir:
             with pytest.raises(FhirError, match="not JSON") as caught:
                 await fhir.read("Patient", "p1")
     assert caught.value.status == 200
@@ -41,7 +29,7 @@ async def test_vread_and_capabilities_with_html_body_raise_fhir_error() -> None:
     with respx.mock:
         respx.get(f"{BASE}/Patient/p1/_history/1").respond(200, text=HTML)
         respx.get(f"{BASE}/metadata").respond(200, text=HTML)
-        async with FhirClient(BASE, _Tokens()) as fhir:
+        async with FhirClient(BASE, StaticToken("tok")) as fhir:
             with pytest.raises(FhirError):
                 await fhir.vread("Patient", "p1", "1")
             with pytest.raises(FhirError):
@@ -51,7 +39,7 @@ async def test_vread_and_capabilities_with_html_body_raise_fhir_error() -> None:
 async def test_search_with_html_body_raises_fhir_error() -> None:
     with respx.mock:
         respx.get(f"{BASE}/Observation").respond(200, text=HTML)
-        async with FhirClient(BASE, _Tokens()) as fhir:
+        async with FhirClient(BASE, StaticToken("tok")) as fhir:
             with pytest.raises(FhirError, match="not JSON"):
                 await fhir.search("Observation", {"category": "laboratory"})
             with pytest.raises(FhirError):
@@ -62,7 +50,7 @@ async def test_search_with_html_body_raises_fhir_error() -> None:
 async def test_error_status_with_html_body_still_raises_fhir_error() -> None:
     with respx.mock:
         respx.get(f"{BASE}/Patient/p1").respond(404, text=HTML)
-        async with FhirClient(BASE, _Tokens()) as fhir:
+        async with FhirClient(BASE, StaticToken("tok")) as fhir:
             with pytest.raises(FhirError) as caught:
                 await fhir.read("Patient", "p1")
     assert caught.value.status == 404

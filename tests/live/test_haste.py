@@ -13,7 +13,6 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
 
 import pytest
 from dotenv import load_dotenv
@@ -22,8 +21,9 @@ from aiofhir import FhirClient, PatientRecord
 from aiofhir.errors import FhirError
 from aiofhir.profiles import HasteProfile
 from aiofhir.smart import RefreshingToken, SmartClient, TokenSet
-from haste.login import REDIRECT_URI, load_tokens, save_tokens
-from haste.seeding import CLIENT_ID, COMPARTMENT_TYPES
+from haste.login import TOKENS_PATH, load_tokens, save_tokens
+from haste.policy_check import belongs_to
+from haste.seeding import CLIENT_ID, COMPARTMENT_TYPES, REDIRECT_URI
 
 _ROOT = Path(__file__).resolve().parents[2]
 # The types Walter's policy allows searching.
@@ -44,7 +44,7 @@ def _required(name: str) -> str:
 
 def _tokens_path() -> Path:
     raw = os.environ.get("AIOFHIR_LIVE_TOKENS", "").strip()
-    path = Path(raw) if raw else _ROOT / "haste" / ".tokens.json"
+    path = Path(raw) if raw else TOKENS_PATH
     if not path.exists():
         pytest.fail(f"{path} is missing. Run SAVE_TOKENS=1 just smoke first.")
     return path
@@ -72,25 +72,6 @@ async def _session() -> AsyncIterator[tuple[FhirClient, PatientRecord, TokenSet]
         yield fhir, PatientRecord(fhir, patient_id=patient), tokens
 
 
-def _references(resource: dict[str, Any]) -> list[str]:
-    """Every patient-pointing reference on a resource."""
-    found: list[str] = []
-    for key in ("subject", "patient"):
-        value = resource.get(key)
-        if isinstance(value, dict) and isinstance(value.get("reference"), str):
-            found.append(value["reference"])
-    for participant in resource.get("participant") or []:
-        actor = participant.get("actor") if isinstance(participant, dict) else None
-        if isinstance(actor, dict) and isinstance(actor.get("reference"), str):
-            found.append(actor["reference"])
-    return found
-
-
-def _belongs_to(resource: dict[str, Any], patient_id: str) -> bool:
-    target = f"Patient/{patient_id}"
-    return any(ref == target or ref.endswith(f"/{target}") for ref in _references(resource))
-
-
 async def test_token_response_names_a_patient() -> None:
     async with _session() as (_fhir, _record, tokens):
         assert tokens.patient, "the token response has no patient; sign in as the patient user"
@@ -110,7 +91,7 @@ async def test_every_searchable_type_returns_only_the_patient() -> None:
                 continue
             for item in result.resources:
                 own = resource == "Patient" and item.get("id") == tokens.patient
-                assert own or _belongs_to(item, tokens.patient), f"{resource}/{item.get('id')}"
+                assert own or belongs_to(item, tokens.patient), f"{resource}/{item.get('id')}"
 
 
 async def test_paging_follows_next_links_and_terminates() -> None:
@@ -124,4 +105,4 @@ async def test_paging_follows_next_links_and_terminates() -> None:
     assert len(ids) >= 2, "expected several one-item pages from the seeded appointments"
     assert len(ids) == len(set(ids)), "a page repeated a resource"
     for resource in result.resources:
-        assert _belongs_to(resource, tokens.patient)
+        assert belongs_to(resource, tokens.patient)

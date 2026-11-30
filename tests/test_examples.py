@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
-import json
 import socket
 import stat
 from datetime import UTC, datetime, timedelta
@@ -17,6 +16,7 @@ import httpx
 import respx
 
 from aiofhir.smart import SmartClient, TokenSet
+from tests.helpers import STATEMENT, bundle
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -41,14 +41,6 @@ def _smart_configuration(scopes: list[str]) -> dict[str, Any]:
         "code_challenge_methods_supported": ["S256"],
         "token_endpoint_auth_methods_supported": ["client_secret_basic"],
     }
-
-
-def _statement() -> Any:
-    return json.loads((FIXTURES / "capability-statement.json").read_text())
-
-
-def _bundle(*resources: dict[str, Any]) -> dict[str, Any]:
-    return {"resourceType": "Bundle", "entry": [{"resource": r} for r in resources]}
 
 
 def _free_port() -> int:
@@ -77,12 +69,12 @@ async def test_standalone_launch_signs_in_and_counts_each_type() -> None:
             200,
             json={"access_token": "at", "expires_in": 3600, "patient": "pt-1", "scope": "x"},
         )
-        respx.get(f"{BASE}/metadata").respond(200, json=_statement())
+        respx.get(f"{BASE}/metadata").respond(200, json=STATEMENT)
         observations = respx.get(f"{BASE}/Observation").respond(
-            200, json=_bundle({"resourceType": "Observation", "id": "o1"})
+            200, json=bundle({"resourceType": "Observation", "id": "o1"})
         )
         respx.get(f"{BASE}/Immunization").respond(403)  # denied by the server's policy
-        respx.get(url__regex=rf"{BASE}/(?!metadata).*").respond(200, json=_bundle())
+        respx.get(url__regex=rf"{BASE}/(?!metadata).*").respond(200, json=bundle())
         tokens = await example.sign_in(
             smart, lambda url: tasks.append(asyncio.create_task(browser(url)))
         )
@@ -148,9 +140,9 @@ async def test_saved_session_refreshes_and_saves_the_rotated_tokens(tmp_path: Pa
         respx.post(TOKEN).respond(
             200, json={"access_token": "new", "refresh_token": "refresh-2", "expires_in": 3600}
         )
-        respx.get(f"{BASE}/metadata").respond(200, json=_statement())
+        respx.get(f"{BASE}/metadata").respond(200, json=STATEMENT)
         patient = respx.get(f"{BASE}/Patient").respond(
-            200, json=_bundle({"resourceType": "Patient", "id": "pt-1", "name": [{"text": "Pat"}]})
+            200, json=bundle({"resourceType": "Patient", "id": "pt-1", "name": [{"text": "Pat"}]})
         )
         found = await example.read_patient(smart, path)
     assert example.display_name(found) == "Pat"
@@ -171,7 +163,7 @@ async def test_backend_services_gets_a_system_token_and_searches() -> None:
             200, json={"access_token": "system-at", "expires_in": 300, "scope": "system/*.rs"}
         )
         search = respx.get(f"{BASE}/Patient").respond(
-            200, json=_bundle({"resourceType": "Patient", "id": "a"})
+            200, json=bundle({"resourceType": "Patient", "id": "a"})
         )
         result, scope = await example.first_page(smart, "Patient")
     assert scope == "system/*.rs"

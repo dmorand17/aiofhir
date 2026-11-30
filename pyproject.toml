@@ -76,6 +76,8 @@ python_version = "3.11"
 strict = true
 files = ["src", "tests", "examples", "haste"]
 mypy_path = "src"
+# Test files import shared helpers as `tests.helpers`; name modules by their path.
+explicit_package_bases = true
 
 [[tool.mypy.overrides]]
 module = ["respx", "respx.*"]

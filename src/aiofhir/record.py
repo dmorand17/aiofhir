@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
 
 from aiofhir.capability import patient_search_types
-from aiofhir.client import FhirClient, SearchResult
+from aiofhir.client import FhirClient, Params, SearchResult, _normalize
 
 # Parameters a caller may not send to search_raw: they name another patient,
 # pull in other resource types, or bypass the forced patient.
@@ -26,18 +25,20 @@ _REFUSED_PARAMS = frozenset(
         "_filter",
     }
 )
-Params = Mapping[str, str | Sequence[str]]
 
 
 class PatientRecord:
     def __init__(self, fhir: FhirClient, patient_id: str) -> None:
         self._fhir = fhir
         self.patient_id = patient_id
+        self._types: frozenset[str] | None = None
 
     async def searchable_types(self) -> frozenset[str]:
         """Types `search_raw` accepts: from the CapabilityStatement, those with a
-        `patient` search parameter, plus `Patient`."""
-        return patient_search_types(await self._fhir.capabilities())
+        `patient` search parameter, plus `Patient`. Worked out once per record."""
+        if self._types is None:
+            self._types = patient_search_types(await self._fhir.capabilities())
+        return self._types
 
     async def search_raw(self, resource: str, params: Params | None = None) -> SearchResult:
         """Search one type, always scoped to the token's patient.
@@ -68,10 +69,3 @@ class PatientRecord:
             (*result.warnings, f"dropped {dropped} resources that were not {resource}"),
             result.truncated,
         )
-
-
-def _normalize(params: Params | None) -> dict[str, list[str]]:
-    merged: dict[str, list[str]] = {}
-    for key, value in (params or {}).items():
-        merged[key] = [value] if isinstance(value, str) else [str(item) for item in value]
-    return merged

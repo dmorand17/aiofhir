@@ -20,10 +20,9 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from aiofhir.scrub import SECRET_KEYS, scrub
+from aiofhir.scrub import REDACTED, SECRET_KEYS, scrub
 
 LOG_FORMAT = "%(asctime)s %(levelname)-5s %(name)s: %(message)s"
-REDACTED = "[redacted]"
 
 # Search parameters whose values can identify a person. Matched on the base
 # name, so `subject:Patient`, `patient.identifier` and `patient:missing` count.

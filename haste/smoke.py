@@ -18,29 +18,24 @@ from __future__ import annotations
 
 import asyncio
 import os
-import sys
 import webbrowser
 
 from aiofhir.smart import TokenSet
-from haste.env import ROOT, start_script
-from haste.login import authorization, capture_callback, run_smoke, save_tokens, wait_for_code
+from haste.env import ROOT, required_env, start_script
+from haste.login import (
+    TOKENS_PATH,
+    authorization,
+    capture_callback,
+    run_smoke,
+    save_tokens,
+    wait_for_code,
+)
 from haste.seeding import CLIENT_ID as SMOKE_CLIENT_ID
-
-_ROOT = ROOT
-TOKENS_PATH = _ROOT / "haste" / ".tokens.json"
-
-
-def _env(name: str) -> str:
-    value = os.environ.get(name, "").strip()
-    if not value:
-        print(f"Set {name}.", file=sys.stderr)
-        raise SystemExit(1)
-    return value
 
 
 async def _main() -> None:
     start_script()
-    base = _env("FHIR_BASE")
+    base = required_env("FHIR_BASE")
     client_id = os.environ.get("SMOKE_CLIENT_ID", "").strip() or SMOKE_CLIENT_ID
     request = await authorization(base, client_id)
     server, future = await capture_callback(request.state)
@@ -59,7 +54,7 @@ async def _main() -> None:
     report = await run_smoke(base, client_id, code, request.code_verifier, on_tokens=on_tokens)
     print(report)
     if on_tokens is not None:
-        print(f"Saved tokens to {TOKENS_PATH.relative_to(_ROOT)} for tests/live.")
+        print(f"Saved tokens to {TOKENS_PATH.relative_to(ROOT)} for tests/live.")
 
 
 if __name__ == "__main__":

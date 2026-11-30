@@ -1,18 +1,15 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import httpx
 import respx
 
 from haste.login import capture_callback, run_smoke
+from tests.helpers import STATEMENT
 
 BASE = "http://fhir.example/r4"
 TOKEN = "http://auth.example/token"
-STATEMENT = json.loads(
-    (Path(__file__).parents[1] / "fixtures" / "capability-statement.json").read_text()
-)
 
 
 def _config() -> dict[str, object]:
@@ -237,7 +234,6 @@ async def test_run_smoke_hands_out_the_exchanged_and_refreshed_tokens() -> None:
 
 def test_saved_tokens_round_trip_and_are_owner_only(tmp_path: object) -> None:
     import stat
-    from pathlib import Path
 
     from aiofhir.smart import TokenSet
     from haste.login import load_tokens, save_tokens

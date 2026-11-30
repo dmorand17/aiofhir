@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import httpx
 import pytest
 import respx
@@ -11,19 +8,9 @@ from aiofhir import FhirClient, PatientRecord
 from aiofhir.capability import fetch_capability_statement, patient_search_types, readable_types
 from aiofhir.errors import DiscoveryError
 from aiofhir.smart import SmartClient
+from tests.helpers import STATEMENT, StaticToken
 
 BASE = "http://fhir.example/r4"
-STATEMENT = json.loads(
-    (Path(__file__).parent / "fixtures" / "capability-statement.json").read_text()
-)
-
-
-class _Tokens:
-    async def get(self) -> str:
-        return "token"
-
-    async def refresh(self, stale: str | None = None) -> str:
-        return "token"
 
 
 def test_readable_types_keep_read_or_search_in_statement_order() -> None:
@@ -80,7 +67,7 @@ async def test_an_unreadable_statement_is_a_discovery_error(response: httpx.Resp
 async def test_search_raw_refuses_a_type_the_server_cannot_search_by_patient() -> None:
     with respx.mock:
         respx.get(f"{BASE}/metadata").respond(200, json=STATEMENT)
-        async with FhirClient(BASE, _Tokens()) as fhir:
+        async with FhirClient(BASE, StaticToken()) as fhir:
             record = PatientRecord(fhir, patient_id="pt-1")
             for resource in ("Medication", "Practitioner", "Basic"):
                 with pytest.raises(ValueError, match="cannot be searched by patient"):
@@ -122,3 +109,17 @@ async def test_with_a_wildcard_the_statement_is_not_fetched() -> None:
         request = await smart.authorization_request()
     assert not metadata.called
     assert httpx.URL(request.url).params["scope"] == "patient/*.read launch/patient"
+
+
+async def test_the_statement_is_read_once_per_smart_client() -> None:
+    supported = ["patient/Patient.read", "patient/Observation.read", "launch/patient"]
+    with respx.mock:
+        respx.get(f"{BASE}/.well-known/smart-configuration").respond(
+            200, json=_smart_configuration(supported)
+        )
+        metadata = respx.get(f"{BASE}/metadata").respond(200, json=STATEMENT)
+        smart = SmartClient(BASE, "app", "http://app.example/callback")
+        first = await smart.authorization_request()
+        second = await smart.authorization_request()
+    assert metadata.call_count == 1
+    assert httpx.URL(first.url).params["scope"] == httpx.URL(second.url).params["scope"]

@@ -11,17 +11,10 @@ from aiofhir.errors import DiscoveryError, TokenError
 from aiofhir.profiles import GenericProfile, HasteProfile
 from aiofhir.smart import SmartClient
 from aiofhir.smart import discovery as discovery_module
-from aiofhir.smart.discovery import clear_discovery_cache, discover
+from aiofhir.smart.discovery import discover
+from tests.helpers import StaticToken
 
 BASE = "http://fhir.example/w/acme/prod/api/v1/fhir"
-
-
-class FakeTokens:
-    async def get(self) -> str:
-        return "token"
-
-    async def refresh(self, stale: str | None = None) -> str:
-        return "token"
 
 
 async def _no_sleep(_: float) -> None:
@@ -36,11 +29,6 @@ def _bundle(resources: list[dict[str, object]], nxt: str | None = None) -> dict[
     if nxt:
         body["link"] = [{"relation": "next", "url": nxt}]
     return body
-
-
-@pytest.fixture(autouse=True)
-def _fresh_discovery() -> None:
-    clear_discovery_cache()
 
 
 # Percent-encoded dot segments in next links
@@ -63,7 +51,7 @@ async def test_encoded_dot_segments_in_next_links_are_not_followed(path: str) ->
         escaped = respx.get(url__regex=r"http://fhir\.example/.*(%2e|%2E|\.\.).*").respond(
             200, json=_bundle([])
         )
-        async with FhirClient(BASE, FakeTokens(), sleep=_no_sleep) as fhir:
+        async with FhirClient(BASE, StaticToken(), sleep=_no_sleep) as fhir:
             result = await fhir.search("Observation")
     assert not escaped.called
     assert any("outside the FHIR base" in w for w in result.warnings)
@@ -73,7 +61,7 @@ async def test_encoded_dot_segments_in_next_links_are_not_followed(path: str) ->
 
 
 async def test_entering_an_open_client_again_is_refused() -> None:
-    fhir = FhirClient(BASE, FakeTokens())
+    fhir = FhirClient(BASE, StaticToken())
     async with fhir:
         with pytest.raises(RuntimeError, match="already open"):
             await fhir.__aenter__()
@@ -152,7 +140,7 @@ async def test_resources_repeated_across_pages_are_dropped() -> None:
             200,
             json=_bundle([observation("o1"), observation("o2")], nxt=f"{BASE}/Observation?page=2"),
         )
-        async with FhirClient(BASE, FakeTokens(), sleep=_no_sleep) as fhir:
+        async with FhirClient(BASE, StaticToken(), sleep=_no_sleep) as fhir:
             result = await fhir.search("Observation")
     assert [r["id"] for r in result.resources] == ["o1", "o2", "o3"]
     assert any("repeated" in w for w in result.warnings)

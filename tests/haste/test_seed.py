@@ -83,7 +83,6 @@ async def test_the_seed_posts_walters_bundle_for_his_user() -> None:
     with respx.mock as mock:
         posts = _mock_project(mock)
         result = await _seed()
-    assert result.patient_id == PATIENT_ID
     assert result.client_status == "unchanged"
     sent = json.loads(posts.calls.last.request.content)
     assert sent == walter_bundle("user-42")

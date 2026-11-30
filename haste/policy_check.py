@@ -26,10 +26,11 @@ returns another patient's data to a real token fails.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import json
-from collections.abc import Mapping
+from collections.abc import Awaitable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -44,11 +45,17 @@ from haste.seeding import (
     REDIRECT_URI,
     SEED_SYSTEM,
     SHARED_READ_TYPES,
+    diagnostics,
+    headers,
     other_resources,
     raise_if_token_rejected,
     searchable_types,
     walter_resources,
 )
+
+# Requests in flight at once when checking cases: enough to be quick, few enough
+# not to look like a flood.
+_CONCURRENCY = 4
 
 APPROVED = "Policy approved user access."
 DENIED = "Policy denied user access."
@@ -81,15 +88,13 @@ class CaseResult:
     def passed(self) -> bool:
         if self.case.allow:
             return self.outcome == "allow"
-        # A request Haste cannot even parse (HTTP 400, for example a `_has`
-        # parameter it does not support) is not granted either, gap or not. A
+        # A deny case fails on a leak, and (unless it is a gap) on an allow. A
+        # request Haste cannot even parse (HTTP 400, for example a `_has`
+        # parameter it does not support) is not granted, so "error" passes. A
         # broken request format would also fail every allow case, so it cannot
         # pass the run unnoticed.
-        return (
-            self.outcome in ("allow", "deny", "error")
-            if self.case.gap
-            else (self.outcome in ("deny", "error"))
-        )
+        unacceptable = {"leak"} if self.case.gap else {"allow", "leak"}
+        return self.outcome not in unacceptable
 
 
 def policy_cases() -> list[PolicyCase]:
@@ -221,7 +226,7 @@ def is_type_search(url: str) -> bool:
 async def policy_exists(http: httpx.AsyncClient, base: str, admin_token: str) -> bool:
     """Whether Walter's read policy is on the server (just seed posts it)."""
     response = await http.get(
-        f"{base.rstrip('/')}/AccessPolicyV2/{READ_POLICY_ID}", headers=_headers(admin_token)
+        f"{base.rstrip('/')}/AccessPolicyV2/{READ_POLICY_ID}", headers=headers(admin_token)
     )
     raise_if_token_rejected(response, "read the access policy")
     if response.status_code == 404:
@@ -264,7 +269,7 @@ async def evaluate_case(
     response = await http.post(
         f"{base.rstrip('/')}/AccessPolicyV2/{READ_POLICY_ID}/$evaluate-policy",
         json=evaluate_parameters(user_id, case),
-        headers=_headers(admin_token),
+        headers=headers(admin_token),
     )
     raise_if_token_rejected(response, "evaluate the policy")
     text = response.text
@@ -272,7 +277,8 @@ async def evaluate_case(
         return CaseResult(case, "allow")
     if response.status_code < 400 and DENIED in text:
         return CaseResult(case, "deny")
-    return CaseResult(case, "error", f"HTTP {response.status_code}: {_diagnostics(text)}")
+    reason = diagnostics(response) or text[:200]
+    return CaseResult(case, "error", f"HTTP {response.status_code}: {reason}")
 
 
 async def evaluate_cases(
@@ -283,9 +289,9 @@ async def evaluate_cases(
     user_id: str,
     cases: list[PolicyCase],
 ) -> list[CaseResult]:
-    return [
-        await evaluate_case(http, base, admin_token, user_id=user_id, case=case) for case in cases
-    ]
+    return await _gather(
+        evaluate_case(http, base, admin_token, user_id=user_id, case=case) for case in cases
+    )
 
 
 async def probe_cases(
@@ -302,28 +308,24 @@ async def probe_cases(
     case passes when it is refused (401 or 403), or when it answers with
     nothing that belongs to anyone else.
     """
-    results: list[CaseResult] = []
     root = base.rstrip("/")
-    for case in cases:
-        if not case.read_only:
-            continue
+
+    async def probe(case: PolicyCase) -> CaseResult:
         url = f"{root}{case.url}" if case.url.startswith("?") else f"{root}/{case.url}"
-        response = await http.get(url, headers=_headers(user_token))
+        response = await http.get(url, headers=headers(user_token))
         status = response.status_code
         if status in (401, 403):
-            results.append(CaseResult(case, "deny", f"HTTP {status}"))
-            continue
+            return CaseResult(case, "deny", f"HTTP {status}")
         if status >= 400:
-            results.append(CaseResult(case, "error", f"HTTP {status}"))
-            continue
+            return CaseResult(case, "error", f"HTTP {status}")
         foreign = _foreign(_resources(response), patient_id)
         if foreign:
-            results.append(CaseResult(case, "leak", f"returned {', '.join(foreign[:5])}"))
-        elif case.allow:
-            results.append(CaseResult(case, "allow", f"HTTP {status}"))
-        else:
-            results.append(CaseResult(case, "deny", f"HTTP {status} with only own data"))
-    return results
+            return CaseResult(case, "leak", f"returned {', '.join(foreign[:5])}")
+        if case.allow:
+            return CaseResult(case, "allow", f"HTTP {status}")
+        return CaseResult(case, "deny", f"HTTP {status} with only own data")
+
+    return await _gather(probe(case) for case in cases if case.read_only)
 
 
 async def client_is_confidential(
@@ -386,7 +388,8 @@ def _resources(response: httpx.Response) -> list[Json]:
 _SHARED = ("Medication", "CapabilityStatement", "OperationOutcome")
 
 
-def _references(resource: Mapping[str, Any]) -> list[str]:
+def references(resource: Mapping[str, Any]) -> list[str]:
+    """Every patient-pointing reference on a resource (subject, patient, participant)."""
     found: list[str] = []
     for key in ("subject", "patient"):
         value = resource.get(key)
@@ -401,7 +404,6 @@ def _references(resource: Mapping[str, Any]) -> list[str]:
 
 def _foreign(resources: list[Json], patient_id: str) -> list[str]:
     """``Type/id`` of every resource that is not the patient's own or shared data."""
-    own = f"Patient/{patient_id}"
     foreign: list[str] = []
     for resource in resources:
         kind = str(resource.get("resourceType") or "")
@@ -412,18 +414,15 @@ def _foreign(resources: list[Json], patient_id: str) -> list[str]:
             if resource.get("id") != patient_id:
                 foreign.append(label)
             continue
-        refs = [ref for ref in _references(resource) if "Patient/" in ref]
-        if not refs or not any(ref == own or ref.endswith(f"/{own}") for ref in refs):
+        if not belongs_to(resource, patient_id):
             foreign.append(label)
     return foreign
 
 
-def _headers(token: str) -> dict[str, str]:
-    return {
-        "Authorization": f"Bearer {token}",
-        "Accept": "application/fhir+json",
-        "Content-Type": "application/fhir+json",
-    }
+def belongs_to(resource: Mapping[str, Any], patient_id: str) -> bool:
+    """Whether one of the resource's patient references is ``Patient/{patient_id}``."""
+    own = f"Patient/{patient_id}"
+    return any(ref == own or ref.endswith(f"/{own}") for ref in references(resource))
 
 
 def _oauth_error(response: httpx.Response) -> str | None:
@@ -435,13 +434,12 @@ def _oauth_error(response: httpx.Response) -> str | None:
     return str(error) if error else None
 
 
-def _diagnostics(text: str) -> str:
-    try:
-        body = json.loads(text)
-    except json.JSONDecodeError:
-        return text[:200]
-    issues = body.get("issue") if isinstance(body, dict) else None
-    for issue in issues or []:
-        if isinstance(issue, dict) and issue.get("diagnostics"):
-            return str(issue["diagnostics"])[:200]
-    return text[:200]
+async def _gather(calls: Iterable[Awaitable[CaseResult]]) -> list[CaseResult]:
+    """Run the calls a few at a time; results keep the order of the calls."""
+    limit = asyncio.Semaphore(_CONCURRENCY)
+
+    async def one(call: Awaitable[CaseResult]) -> CaseResult:
+        async with limit:
+            return await call
+
+    return list(await asyncio.gather(*(one(call) for call in calls)))

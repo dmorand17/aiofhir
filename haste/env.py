@@ -67,6 +67,16 @@ def configure_logging(level_name: str | None = None) -> None:
     logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
+def required_env(name: str) -> str:
+    """A setting from the environment or the root .env; exits with a hint when unset."""
+    load_env()
+    value = os.environ.get(name, "").strip()
+    if not value:
+        print(f"Set {name}.", file=sys.stderr)
+        raise SystemExit(1)
+    return value
+
+
 def start_script() -> None:
     """Load the root .env, set up logging (LOG_LEVEL may come from .env), then warn."""
     load_env()

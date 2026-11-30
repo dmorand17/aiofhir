@@ -16,8 +16,11 @@ from aiofhir.profiles import HasteProfile
 from aiofhir.scrub import scrub
 from aiofhir.smart import RefreshingToken, SmartClient, TokenSet, verify_state
 from aiofhir.smart.client import AuthorizationRequest
+from haste.env import ROOT
+from haste.seeding import REDIRECT_URI
 
-REDIRECT_URI = "http://localhost:8765/callback"
+# Where `SAVE_TOKENS=1 just smoke` keeps the token for the live tests (gitignored).
+TOKENS_PATH = ROOT / "haste" / ".tokens.json"
 logger = logging.getLogger(__name__)
 
 

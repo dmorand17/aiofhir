@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import json
 import time
-from pathlib import Path
 from urllib.parse import parse_qs
 
 import httpx
@@ -16,12 +14,9 @@ from cryptography.hazmat.primitives.asymmetric import ec, rsa
 
 from aiofhir.errors import TokenError
 from aiofhir.smart import ClientAssertionKey, SmartClient
-from aiofhir.smart.discovery import clear_discovery_cache
+from tests.helpers import STATEMENT
 
 BASE = "https://fhir.example/r4"
-STATEMENT = json.loads(
-    (Path(__file__).parent / "fixtures" / "capability-statement.json").read_text()
-)
 TOKEN = "https://auth.example/token"
 
 
@@ -44,11 +39,6 @@ def _pem(private_key: rsa.RSAPrivateKey | ec.EllipticCurvePrivateKey) -> bytes:
         serialization.PrivateFormat.PKCS8,
         serialization.NoEncryption(),
     )
-
-
-@pytest.fixture(autouse=True)
-def _fresh_discovery() -> None:
-    clear_discovery_cache()
 
 
 def _form(request: httpx.Request) -> dict[str, str]:

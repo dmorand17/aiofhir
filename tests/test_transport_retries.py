@@ -10,24 +10,17 @@ import respx
 
 from aiofhir import FhirClient
 from aiofhir.errors import FhirError
+from tests.helpers import StaticToken
 
 BASE = "http://fhir.example/r4"
 BUNDLE = {"resourceType": "Bundle", "type": "searchset", "entry": []}
-
-
-class _Tokens:
-    async def get(self) -> str:
-        return "tok"
-
-    async def refresh(self, stale: str | None = None) -> str:
-        return "tok"
 
 
 def _client(sleeps: list[float]) -> FhirClient:
     async def sleep(seconds: float) -> None:
         sleeps.append(seconds)
 
-    return FhirClient(BASE, _Tokens(), sleep=sleep, uniform=lambda _a, _b: 1.0)
+    return FhirClient(BASE, StaticToken("tok"), sleep=sleep, uniform=lambda _a, _b: 1.0)
 
 
 @pytest.mark.parametrize(
@@ -94,7 +87,7 @@ async def test_asyncio_timeout_is_retried_then_raises() -> None:
 
     with respx.mock:
         respx.get(f"{BASE}/Observation").mock(side_effect=slow)
-        async with FhirClient(BASE, _Tokens(), timeout=0.02, sleep=sleep) as fhir:
+        async with FhirClient(BASE, StaticToken("tok"), timeout=0.02, sleep=sleep) as fhir:
             with pytest.raises(FhirError, match="timed out"):
                 await fhir.search("Observation")
     assert len(attempts) == 3
