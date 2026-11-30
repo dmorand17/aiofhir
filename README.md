@@ -47,16 +47,16 @@ reproducible build; uv records the source under `[tool.uv.sources]` in your
 `pyproject.toml`.
 
 ```bash
-uv add git+https://github.com/dmorand17/aiofhir --tag v0.3.0                  # a release
+uv add git+https://github.com/dmorand17/aiofhir --tag v0.3.1                  # a release
 uv add git+https://github.com/dmorand17/aiofhir --branch main                 # latest main
-uv add git+https://github.com/dmorand17/aiofhir --tag v0.3.0 --extra jwt      # with an extra
+uv add git+https://github.com/dmorand17/aiofhir --tag v0.3.1 --extra jwt      # with an extra
 ```
 
 Or as a requirement string, for example in `pyproject.toml` or with pip:
 
 ```bash
-uv add "aiofhir[jwt] @ git+https://github.com/dmorand17/aiofhir@v0.3.0"
-pip install "aiofhir[jwt] @ git+https://github.com/dmorand17/aiofhir@v0.3.0"
+uv add "aiofhir[jwt] @ git+https://github.com/dmorand17/aiofhir@v0.3.1"
+pip install "aiofhir[jwt] @ git+https://github.com/dmorand17/aiofhir@v0.3.1"
 ```
 
 `git+ssh://git@github.com/dmorand17/aiofhir` works the same way with an SSH key.
