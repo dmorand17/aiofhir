@@ -13,6 +13,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+import pytest
 import respx
 
 from aiofhir.smart import SmartClient, TokenSet
@@ -114,6 +115,33 @@ async def test_a_callback_with_the_wrong_state_is_refused() -> None:
             refused = None
         await tasks[0]
     assert type(refused).__name__ == "StateMismatch"
+    assert not token.called
+
+
+async def test_a_stray_request_is_ignored_and_an_oauth_error_ends_sign_in() -> None:
+    example = _example("standalone_launch")
+    redirect = f"http://127.0.0.1:{_free_port()}/callback"
+    smart = SmartClient(BASE, "my-app", redirect)
+    tasks: list[asyncio.Task[tuple[int, int]]] = []
+
+    async def browser(url: str) -> tuple[int, int]:
+        origin = redirect.rsplit("/", 1)[0]
+        async with httpx.AsyncClient() as http:
+            stray = await http.get(f"{origin}/favicon.ico")  # browsers do this first
+            denied = await http.get(redirect, params={"error": "access_denied"})
+        return stray.status_code, denied.status_code
+
+    with respx.mock:
+        respx.route(host="127.0.0.1").pass_through()
+        respx.get(f"{BASE}/.well-known/smart-configuration").respond(
+            200, json=_smart_configuration(["patient/*.rs", "launch/patient"])
+        )
+        token = respx.post(TOKEN).respond(200, json={})
+        with pytest.raises(RuntimeError, match="access_denied"):
+            await example.sign_in(
+                smart, lambda url: tasks.append(asyncio.create_task(browser(url)))
+            )
+        assert await tasks[0] == (404, 200)
     assert not token.called
 
 

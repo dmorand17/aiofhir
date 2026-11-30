@@ -2,30 +2,24 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import os
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
 
 from aiofhir import FhirClient, PatientRecord
-from aiofhir.errors import FhirError, TokenError
-from aiofhir.profiles import HasteProfile
+from aiofhir.errors import FhirError
 from aiofhir.scrub import scrub
-from aiofhir.smart import RefreshingToken, SmartClient, TokenSet, verify_state
-from aiofhir.smart.client import AuthorizationRequest
+from aiofhir.smart import RefreshingToken, SmartClient, TokenSet
 from haste.env import ROOT
-from haste.seeding import REDIRECT_URI
 
 # Where `SAVE_TOKENS=1 just haste::smoke` keeps the token for the live tests (gitignored).
 TOKENS_PATH = ROOT / "haste" / ".tokens.json"
 logger = logging.getLogger(__name__)
 
 
-CALLBACK_TIMEOUT = 300.0
-_NO_PATIENT = (
+NO_PATIENT_HINT = (
     "Sign in as Walter White's User (SEED_USER_ID), whose Membership links to "
     "Patient/walter-white, not as the admin. That user needs the `member` role: Haste "
     "drops patient scopes for an `owner`. Use a private window so the admin session is not reused."
@@ -36,67 +30,21 @@ class SignInError(RuntimeError):
     """The browser sign-in did not return a usable code."""
 
 
-async def capture_callback(
-    expected_state: str,
-    port: int = 8765,
-    host: str | None = None,
-) -> tuple[asyncio.Server, asyncio.Future[str]]:
-    """Listen for the OAuth redirect and check its state.
-
-    The redirect URI says `localhost`, which browsers may resolve to ::1, so
-    both loopback addresses are bound unless `host` is given.
-    """
-    loop = asyncio.get_running_loop()
-    future: asyncio.Future[str] = loop.create_future()
-
-    def handler(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        task = asyncio.create_task(_read_callback(reader, writer, expected_state, future))
-        task.add_done_callback(_discard)
-
-    if host is not None:
-        server = await asyncio.start_server(handler, host, port)
-    else:
-        try:
-            server = await asyncio.start_server(handler, ["127.0.0.1", "::1"], port)
-        except OSError:
-            server = await asyncio.start_server(handler, "127.0.0.1", port)
-    return server, future
-
-
-async def wait_for_code(future: asyncio.Future[str], timeout: float = CALLBACK_TIMEOUT) -> str:
-    try:
-        return await asyncio.wait_for(future, timeout)
-    except TimeoutError as exc:
-        raise SignInError(f"no sign-in callback within {int(timeout)} seconds") from exc
-
-
 async def run_smoke(
-    base: str,
-    client_id: str,
-    code: str,
-    verifier: str,
+    smart: SmartClient,
+    tokens: TokenSet,
     on_tokens: Callable[[TokenSet], Awaitable[None]] | None = None,
 ) -> str:
-    """Exchange a code, search each patient-searchable type, and force one refresh.
+    """Search each patient-searchable type with signed-in tokens, and force one refresh.
 
-    ``on_tokens`` receives the exchanged tokens and each rotated set after a refresh.
+    ``on_tokens`` receives the tokens and each rotated set after a refresh.
     """
-    smart = SmartClient(
-        base,
-        client_id=client_id,
-        redirect_uri=REDIRECT_URI,
-        profile=HasteProfile(),
-    )
-    try:
-        tokens = await smart.exchange_code(code, verifier)
-    except TokenError as exc:
-        raise SignInError(f"{exc}. {_NO_PATIENT}") from exc
     if not tokens.patient:
-        raise SignInError(f"Token response did not include a patient. {_NO_PATIENT}")
+        raise SignInError(f"Token response did not include a patient. {NO_PATIENT_HINT}")
     if on_tokens is not None:
         await on_tokens(tokens)
     holder = RefreshingToken(smart, tokens, on_refresh=on_tokens)
-    async with FhirClient(base, holder, profile=HasteProfile()) as fhir:
+    async with FhirClient(smart.base, holder, profile=smart.profile) as fhir:
         record = PatientRecord(fhir, patient_id=tokens.patient)
         sections = [f"patient: {tokens.patient}"]
         allowed = 0
@@ -156,74 +104,6 @@ def save_tokens(path: Path, tokens: TokenSet) -> None:
 
 def load_tokens(path: Path) -> TokenSet:
     return TokenSet.from_dict(json.loads(path.read_text()))
-
-
-async def authorization(base: str, client_id: str) -> AuthorizationRequest:
-    smart = SmartClient(
-        base,
-        client_id=client_id,
-        redirect_uri=REDIRECT_URI,
-        profile=HasteProfile(),
-    )
-    return await smart.authorization_request()
-
-
-async def _read_callback(
-    reader: asyncio.StreamReader,
-    writer: asyncio.StreamWriter,
-    expected_state: str,
-    future: asyncio.Future[str],
-) -> None:
-    status = b"400 Bad Request"
-    body = b"Sign-in failed."
-    raw = await reader.read(8192)
-    parts = raw.decode("latin1").split(" ", 2)
-    path = parts[1] if len(parts) > 1 else ""
-    if urlsplit(path).path != "/callback":
-        # Preconnects, favicon requests and empty sockets are not the redirect.
-        if raw:
-            await _respond(writer, b"404 Not Found", b"Not found.")
-        else:
-            writer.close()
-        return
-    try:
-        query = parse_qs(urlsplit(path).query)
-        verify_state(expected=expected_state, received=query.get("state", [""])[0])
-        error = query.get("error", [""])[0]
-        if error:
-            detail = query.get("error_description", [""])[0]
-            raise SignInError(f"authorization failed: {error} {detail}".strip())
-        code = query.get("code", [""])[0]
-        if not code:
-            raise ValueError("missing code")
-        if not future.done():
-            logger.info("received authorization callback")
-            future.set_result(code)
-        status = b"200 OK"
-        body = b"Signed in. You can close this tab."
-    except Exception as exc:
-        if not future.done():
-            future.set_exception(exc)
-    await _respond(writer, status, body)
-
-
-async def _respond(writer: asyncio.StreamWriter, status: bytes, body: bytes) -> None:
-    writer.write(
-        b"HTTP/1.1 "
-        + status
-        + b"\r\nContent-Length: "
-        + str(len(body)).encode("ascii")
-        + b"\r\nConnection: close\r\n\r\n"
-        + body
-    )
-    await writer.drain()
-    writer.close()
-
-
-def _discard(task: asyncio.Task[None]) -> None:
-    if task.cancelled():
-        return
-    task.exception()
 
 
 def _reject_token(report: str, token: str) -> None:

@@ -20,39 +20,40 @@ import asyncio
 import os
 import webbrowser
 
-from aiofhir.smart import TokenSet
+from aiofhir.errors import TokenError
+from aiofhir.profiles import HasteProfile
+from aiofhir.smart import SmartClient, TokenSet
+from examples.standalone_launch import sign_in
 from haste.env import ROOT, required_env, start_script
-from haste.login import (
-    TOKENS_PATH,
-    authorization,
-    capture_callback,
-    run_smoke,
-    save_tokens,
-    wait_for_code,
-)
+from haste.login import NO_PATIENT_HINT, TOKENS_PATH, SignInError, run_smoke, save_tokens
 from haste.seeding import CLIENT_ID as SMOKE_CLIENT_ID
+from haste.seeding import REDIRECT_URI
+
+
+def _open(url: str) -> None:
+    print("Sign in as Walter White's User. Open this URL in a private window:")
+    print(url)
+    if os.environ.get("SMOKE_NO_BROWSER", "").strip() != "1":
+        webbrowser.open(url)
 
 
 async def _main() -> None:
     start_script()
     base = required_env("FHIR_BASE")
     client_id = os.environ.get("SMOKE_CLIENT_ID", "").strip() or SMOKE_CLIENT_ID
-    request = await authorization(base, client_id)
-    server, future = await capture_callback(request.state)
-    async with server:
-        print("Sign in as the seeded patient user. Open this URL in a private window:")
-        print(request.url)
-        if os.environ.get("SMOKE_NO_BROWSER", "").strip() != "1":
-            webbrowser.open(request.url)
-        code = await wait_for_code(future)
+    smart = SmartClient(base, client_id, REDIRECT_URI, profile=HasteProfile())
+    try:
+        # The same localhost sign-in users copy from examples/standalone_launch.py.
+        tokens = await sign_in(smart, _open)
+    except TokenError as exc:
+        raise SignInError(f"{exc}. {NO_PATIENT_HINT}") from exc
     on_tokens = None
     if os.environ.get("SAVE_TOKENS", "").strip() == "1":
 
         async def on_tokens(tokens: TokenSet) -> None:
             save_tokens(TOKENS_PATH, tokens)
 
-    report = await run_smoke(base, client_id, code, request.code_verifier, on_tokens=on_tokens)
-    print(report)
+    print(await run_smoke(smart, tokens, on_tokens=on_tokens))
     if on_tokens is not None:
         print(f"Saved tokens to {TOKENS_PATH.relative_to(ROOT)} for tests/live.")
 
