@@ -207,3 +207,28 @@ async def test_extra_scopes_also_follow_an_explicit_scope() -> None:
         respx.get(f"{BASE}/.well-known/smart-configuration").respond(200, json=_config(["none"]))
         request = await smart.authorization_request()
     assert httpx.URL(request.url).params["scope"] == "patient/Patient.rs x"
+
+
+# redirect_uri and the requested scope
+
+
+async def test_sign_in_without_a_redirect_uri_fails_before_any_request() -> None:
+    smart = SmartClient(BASE, "my-job")  # fine for backend services and refresh
+    with respx.mock:  # no routes: any request would fail the test
+        with pytest.raises(ValueError, match="redirect_uri"):
+            await smart.authorization_request()
+        with pytest.raises(ValueError, match="redirect_uri"):
+            await smart.exchange_code("code", "verifier")
+
+
+async def test_requested_scope_is_what_sign_in_asks_for() -> None:
+    smart = SmartClient(BASE, "my-app", "https://my.app/callback", extra_scopes=["x"])
+    with respx.mock:
+        respx.get(f"{BASE}/.well-known/smart-configuration").respond(200, json=_config(["none"]))
+        scope = await smart.requested_scope()
+        request = await smart.authorization_request()
+    assert (
+        scope
+        == httpx.URL(request.url).params["scope"]
+        == "patient/*.rs launch/patient offline_access x"
+    )

@@ -57,7 +57,7 @@ async def test_private_key_jwt_signs_a_short_lived_client_assertion(algorithm: s
     else:
         private_key = ec.generate_private_key(ec.SECP384R1())
     key = ClientAssertionKey(_pem(private_key), key_id="key-1", algorithm=algorithm)
-    smart = SmartClient(BASE, "backend-app", redirect_uri="", private_key=key)
+    smart = SmartClient(BASE, "backend-app", private_key=key)
     with respx.mock:
         respx.get(f"{BASE}/.well-known/smart-configuration").respond(
             200, json=_config(["private_key_jwt"])
@@ -83,7 +83,7 @@ async def test_private_key_jwt_signs_a_short_lived_client_assertion(algorithm: s
 async def test_each_assertion_has_a_fresh_jti() -> None:
     private_key = ec.generate_private_key(ec.SECP384R1())
     key = ClientAssertionKey(_pem(private_key), key_id="k", algorithm="ES384")
-    smart = SmartClient(BASE, "backend-app", redirect_uri="", private_key=key)
+    smart = SmartClient(BASE, "backend-app", private_key=key)
     with respx.mock:
         respx.get(f"{BASE}/.well-known/smart-configuration").respond(
             200, json=_config(["private_key_jwt"])
@@ -104,7 +104,7 @@ async def test_private_key_jwt_is_refused_when_the_server_does_not_list_it() -> 
     key = ClientAssertionKey(
         _pem(ec.generate_private_key(ec.SECP384R1())), key_id="k", algorithm="ES384"
     )
-    smart = SmartClient(BASE, "backend-app", redirect_uri="", private_key=key)
+    smart = SmartClient(BASE, "backend-app", private_key=key)
     with respx.mock:
         respx.get(f"{BASE}/.well-known/smart-configuration").respond(
             200, json=_config(["client_secret_basic"])
@@ -127,7 +127,7 @@ def test_the_key_repr_hides_the_private_key() -> None:
 
 
 async def test_client_credentials_derives_a_system_read_scope() -> None:
-    smart = SmartClient(BASE, "backend-app", redirect_uri="", client_secret="s3cret")
+    smart = SmartClient(BASE, "backend-app", client_secret="s3cret")
     with respx.mock:
         respx.get(f"{BASE}/.well-known/smart-configuration").respond(
             200, json=_config(["client_secret_basic"])
@@ -140,7 +140,7 @@ async def test_client_credentials_derives_a_system_read_scope() -> None:
 
 
 async def test_client_credentials_uses_listed_per_resource_system_scopes() -> None:
-    smart = SmartClient(BASE, "backend-app", redirect_uri="", client_secret="s3cret")
+    smart = SmartClient(BASE, "backend-app", client_secret="s3cret")
     listed = ["system/Patient.rs", "system/Observation.rs", "patient/*.rs"]
     with respx.mock:
         respx.get(f"{BASE}/.well-known/smart-configuration").respond(
@@ -153,7 +153,7 @@ async def test_client_credentials_uses_listed_per_resource_system_scopes() -> No
 
 
 async def test_client_credentials_explicit_scope_wins() -> None:
-    smart = SmartClient(BASE, "backend-app", redirect_uri="", client_secret="s3cret")
+    smart = SmartClient(BASE, "backend-app", client_secret="s3cret")
     with respx.mock:
         respx.get(f"{BASE}/.well-known/smart-configuration").respond(
             200, json=_config(["client_secret_basic"])
@@ -164,7 +164,7 @@ async def test_client_credentials_explicit_scope_wins() -> None:
 
 
 async def test_client_credentials_needs_a_confidential_client() -> None:
-    smart = SmartClient(BASE, "public-app", redirect_uri="")
+    smart = SmartClient(BASE, "public-app")
     with respx.mock:
         respx.get(f"{BASE}/.well-known/smart-configuration").respond(200, json=_config(["none"]))
         token = respx.post(TOKEN).respond(200, json=_token_response())

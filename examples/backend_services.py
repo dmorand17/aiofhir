@@ -52,7 +52,7 @@ def _smart_client() -> SmartClient:
     secret = os.environ.get("CLIENT_SECRET") or None
     if key is None and secret is None:
         sys.exit("Set CLIENT_SECRET, or PRIVATE_KEY_FILE and KEY_ID.")
-    return SmartClient(base, client_id, redirect_uri="", client_secret=secret, private_key=key)
+    return SmartClient(base, client_id, client_secret=secret, private_key=key)
 
 
 async def main() -> None:

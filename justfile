@@ -1,3 +1,6 @@
+# Pass the repo-root .env to the commands that read settings, when it exists.
+env_file := if path_exists(".env") == "true" { "--env-file .env" } else { "" }
+
 # List available commands.
 default:
     @just --list
@@ -44,7 +47,7 @@ check: sync lint fmt-check typecheck test
 
 # Discover SMART endpoints and the derived scope for FHIR_BASE.
 discover:
-    uv run python examples/discover.py
+    uv run {{env_file}} python examples/discover.py
 
 # Seed Haste. SYNTHEA_DIR defaults to haste/synthea-data. LOG_LEVEL=DEBUG traces requests.
 seed:

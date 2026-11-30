@@ -90,7 +90,6 @@ async def admin_token() -> str:
     smart = SmartClient(
         required_env("FHIR_BASE"),
         client_id,
-        redirect_uri="",
         client_secret=secret,
         profile=HasteProfile(),
     )

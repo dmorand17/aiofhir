@@ -63,7 +63,7 @@ class SmartClient:
         self,
         fhir_base_url: str,
         client_id: str,
-        redirect_uri: str,
+        redirect_uri: str = "",
         scope: str | None = None,
         client_secret: str | None = None,
         profile: ServerProfile | None = None,
@@ -126,6 +126,7 @@ class SmartClient:
         return client
 
     async def authorization_request(self, launch: str | None = None) -> AuthorizationRequest:
+        self._require_redirect_uri()
         if self.ehr_launch and not launch:
             raise ValueError("an EHR launch needs the launch value from the launch URL")
         if launch and not self.ehr_launch:
@@ -157,6 +158,7 @@ class SmartClient:
         )
 
     async def exchange_code(self, code: str, verifier: str) -> TokenSet:
+        self._require_redirect_uri()
         async with self._http() as http:
             configuration = await self._configuration(http)
             scope = await self._scope(configuration, http)
@@ -218,6 +220,15 @@ class SmartClient:
                 configuration, {"grant_type": "client_credentials", "scope": requested}, http
             )
         return self._token_set(body, requested, require_patient=False)
+
+    async def requested_scope(self) -> str:
+        """The scope sign-in asks for: derived from the server, or `scope=`, plus `extra_scopes`."""
+        async with self._http() as http:
+            return await self._scope(await self._configuration(http), http)
+
+    def _require_redirect_uri(self) -> None:
+        if not self.redirect_uri:
+            raise ValueError("redirect_uri is required for sign-in")
 
     def _http(self) -> httpx.AsyncClient:
         """One connection for the discovery, metadata and token requests of a call."""

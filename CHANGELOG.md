@@ -7,7 +7,17 @@ change the API.
 
 ## [Unreleased]
 
+### Added
+
+- `SmartClient.requested_scope()`: the exact scope sign-in asks for, without
+  signing in. `examples/discover.py` prints it, so it can't disagree with
+  sign-in, and no longer loads `.env` itself.
+
 ### Changed
+
+- `redirect_uri` is optional on `SmartClient`: backend services and refresh
+  never send one. `authorization_request()` and `exchange_code()` raise
+  `ValueError` when it is missing.
 
 - `ServerProfile` is the generic profile, and is exported from
   `aiofhir.profiles`. `GenericProfile` is now the same class.

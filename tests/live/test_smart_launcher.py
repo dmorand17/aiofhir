@@ -164,7 +164,6 @@ async def test_backend_services_with_a_private_key() -> None:
     smart = SmartClient(
         base,
         client_id="aiofhir-job",
-        redirect_uri="",
         private_key=ClientAssertionKey(pem, key_id="aiofhir-test"),
     )
     provider = ClientCredentialsToken(smart, scope="system/*.read")

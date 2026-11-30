@@ -57,6 +57,9 @@ the derived scope, pass `extra_scopes=[...]` to `SmartClient` (or
 `SmartClient.for_ehr_launch`): each is added once, after the derived scopes,
 for sign-in. Which extra scopes to ask for is your app's decision.
 
+`await smart.requested_scope()` returns the exact scope sign-in will ask for,
+without signing in; `examples/discover.py` (`just discover`) prints it.
+
 A server with neither `permission-patient` nor `permission-user` raises
 `DiscoveryError`. `client_credentials()` uses the same permission and resource
 rules in the `system` context.

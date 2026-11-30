@@ -73,7 +73,6 @@ async def main() -> None:
     smart = SmartClient(
         base,
         client_id=client_id,
-        redirect_uri="",  # not used: this script only refreshes
     )
     try:
         patient = await read_patient(smart, path)

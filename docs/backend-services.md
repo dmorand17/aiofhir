@@ -32,7 +32,6 @@ from aiofhir.smart import ClientCredentialsToken, SmartClient
 smart = SmartClient(
     "https://fhir.example.org/r4",
     client_id="my-job",
-    redirect_uri="",  # not used in this flow
     client_secret=load_secret("my-job"),
 )
 async with FhirClient(smart.base, ClientCredentialsToken(smart), profile=smart.profile) as fhir:
@@ -58,7 +57,7 @@ key = ClientAssertionKey(
     key_id="my-key-1",  # the kid you registered with the public key
     algorithm="RS384",  # or ES384
 )
-smart = SmartClient(base, client_id="my-job", redirect_uri="", private_key=key)
+smart = SmartClient(base, client_id="my-job", private_key=key)
 ```
 
 Each token request carries a fresh signed assertion (`iss` and `sub` are your

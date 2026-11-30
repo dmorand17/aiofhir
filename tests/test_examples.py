@@ -258,3 +258,16 @@ def test_token_store_keeps_users_apart_and_signs_out(tmp_path: Path) -> None:
     store.delete("alice")
     assert store.load("alice") is None
     assert store.load("bob").access_token == "b"
+
+
+async def test_discover_reports_the_scope_sign_in_requests() -> None:
+    example = _example("discover")
+    config = _smart_configuration(["patient/*.*", "launch/patient"])
+    with respx.mock:
+        respx.get(f"{BASE}/.well-known/smart-configuration").respond(200, json=config)
+        respx.get(f"{BASE}/metadata").respond(200, json=STATEMENT)
+        report = await example.report(BASE, example.PROFILES["generic"]())
+        sign_in = await SmartClient(BASE, "discover", "https://x/cb").authorization_request()
+    assert report["scope"] == httpx.URL(sign_in.url).params["scope"]
+    assert report["scope"].startswith("patient/*.read")
+    assert "Observation" in report["patient-searchable types"]

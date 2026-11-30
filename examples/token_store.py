@@ -152,7 +152,7 @@ async def main() -> None:
     if tokens is None or tokens.patient is None:
         sys.exit(f"No patient tokens for {user_id}. Set TOKENS_FILE to import some.")
 
-    smart = SmartClient(base, client_id=client_id, redirect_uri="")
+    smart = SmartClient(base, client_id=client_id)
     provider = StoredToken(smart, store, user_id)
     try:
         async with FhirClient(base, provider, profile=smart.profile) as fhir:

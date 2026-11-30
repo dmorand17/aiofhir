@@ -1,7 +1,12 @@
-"""Discover a SMART server and print its endpoints, resource types and the derived scope.
+"""Discover a SMART server: its endpoints, its resource types, and the scope sign-in asks for.
 
-Reads FHIR_BASE from the environment. A .env file in the repo root or in this
-directory is loaded first, and an already-set FHIR_BASE is left as-is.
+Environment:
+- FHIR_BASE: the server's FHIR base URL.
+- AIOFHIR_PROFILE (optional): generic, haste, epic or cerner (default generic).
+
+    FHIR_BASE=https://launch.smarthealthit.org/v/r4/fhir python examples/discover.py
+
+The scope is exactly what `SmartClient` requests at sign-in.
 """
 
 from __future__ import annotations
@@ -9,42 +14,46 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
-from pathlib import Path
 
 import httpx
-from dotenv import load_dotenv
 
 from aiofhir.capability import fetch_capability_statement, patient_search_types, readable_types
-from aiofhir.profiles import HasteProfile
+from aiofhir.profiles import CernerProfile, EpicProfile, HasteProfile, ServerProfile
+from aiofhir.smart import SmartClient
 from aiofhir.smart.discovery import discover
-from aiofhir.smart.scopes import scopes_from_capabilities
 
-_ROOT = Path(__file__).resolve().parents[1]
+PROFILES: dict[str, type[ServerProfile]] = {
+    "generic": ServerProfile,
+    "haste": HasteProfile,
+    "epic": EpicProfile,
+    "cerner": CernerProfile,
+}
 
 
-def _base_url() -> str:
-    load_dotenv(_ROOT / ".env")
-    load_dotenv(_ROOT / "examples" / ".env")
-    base = os.environ.get("FHIR_BASE", "").strip()
-    if not base:
-        print("Set FHIR_BASE to the FHIR base URL, or add it to .env.", file=sys.stderr)
-        raise SystemExit(1)
-    return base
+async def report(base: str, profile: ServerProfile) -> dict[str, str]:
+    """What the server advertises, and the scope aiofhir would request."""
+    smart = SmartClient(base, client_id="discover", profile=profile)
+    async with httpx.AsyncClient(timeout=30.0) as http:
+        configuration = await discover(base, profile, http)
+        statement = await fetch_capability_statement(base, http)
+    return {
+        "base": base.rstrip("/"),
+        "authorization_endpoint": configuration.authorization_endpoint,
+        "token_endpoint": configuration.token_endpoint,
+        "revocation_endpoint": configuration.revocation_endpoint or "(none)",
+        "readable types": ", ".join(readable_types(statement)),
+        "patient-searchable types": ", ".join(sorted(patient_search_types(statement))),
+        "scope": await smart.requested_scope(),
+    }
 
 
 async def main() -> None:
-    base = _base_url()
-    async with httpx.AsyncClient() as http:
-        configuration = await discover(base, HasteProfile(), http)
-        statement = await fetch_capability_statement(base, http)
-    readable = readable_types(statement)
-    scope = scopes_from_capabilities(configuration, resources=readable)
-    print(f"base: {base.rstrip('/')}")
-    print(f"authorization_endpoint: {configuration.authorization_endpoint}")
-    print(f"token_endpoint: {configuration.token_endpoint}")
-    print(f"readable types: {', '.join(readable)}")
-    print(f"patient-searchable types: {', '.join(sorted(patient_search_types(statement)))}")
-    print(f"scope: {scope}")
+    base = os.environ.get("FHIR_BASE", "").strip()
+    name = os.environ.get("AIOFHIR_PROFILE", "").strip() or "generic"
+    if not base or name not in PROFILES:
+        sys.exit(f"Set FHIR_BASE, and AIOFHIR_PROFILE to one of {', '.join(PROFILES)}.")
+    for key, value in (await report(base, PROFILES[name]())).items():
+        print(f"{key}: {value}")
 
 
 if __name__ == "__main__":
