@@ -22,6 +22,19 @@ change the API.
 - `ServerProfile` is the generic profile, and is exported from
   `aiofhir.profiles`. `GenericProfile` is now the same class.
 
+- `exchange_code()` takes the patient check and the `TokenSet.scope` from the
+  scope the server granted. It works out the requested scope (which can read
+  `/metadata`) only when the token response has none.
+
+- `AuthExpired`'s message is written for logs, not users: "The SMART
+  authorization expired or was revoked; sign in again."
+
+### Fixed
+
+- Backend services work with a server that lists no PKCE methods: S256 is now
+  required only for sign-in, not by discovery.
+- The example scripts make an existing tokens file owner-only, not only a new one.
+
 ### Removed
 
 - The profiles' unused `name` attribute, and `aiofhir.profiles.base.discovery_fallback`

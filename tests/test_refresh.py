@@ -132,6 +132,4 @@ async def test_invalid_grant_raises_auth_expired() -> None:
         )
         with pytest.raises(AuthExpired) as raised:
             await holder.get()
-    assert str(raised.value) == (
-        "Your health record connection expired. Please reconnect to continue."
-    )
+    assert str(raised.value) == "The SMART authorization expired or was revoked; sign in again."

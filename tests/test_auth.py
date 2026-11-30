@@ -196,6 +196,36 @@ async def test_missing_patient_raises_when_launch_patient_was_requested() -> Non
     assert "access-secret" not in str(raised.value)
 
 
+async def test_exchange_code_uses_the_granted_scope_without_reading_metadata() -> None:
+    with respx.mock:
+        respx.get(WELL_KNOWN).respond(200, json=_config(scopes_supported=["patient/Patient.rs"]))
+        metadata = respx.get(f"{BASE}/metadata").respond(500)
+        respx.post(TOKEN).respond(
+            200,
+            json={
+                "access_token": "access-secret",
+                "expires_in": 60,
+                "scope": "patient/Patient.rs launch/patient",
+                "patient": "pt-1",
+            },
+        )
+        smart = SmartClient(BASE, "my-app", "http://localhost:8765/callback", clock=lambda: WHEN)
+        tokens = await smart.exchange_code("auth-code", "verifier-1")
+    assert tokens.scope == "patient/Patient.rs launch/patient"
+    assert not metadata.called
+
+
+async def test_a_granted_scope_with_launch_patient_still_needs_a_patient() -> None:
+    with respx.mock:
+        respx.get(WELL_KNOWN).respond(200, json=_config())
+        respx.post(TOKEN).respond(
+            200, json={"access_token": "access-secret", "scope": "patient/*.rs launch/patient"}
+        )
+        smart = SmartClient(BASE, "my-app", "http://localhost:8765/callback", clock=lambda: WHEN)
+        with pytest.raises(TokenError, match="patient"):
+            await smart.exchange_code("auth-code", "verifier-1")
+
+
 async def test_a_token_error_names_the_servers_error_and_is_redacted() -> None:
     with respx.mock:
         respx.get(f"{BASE}/.well-known/smart-configuration").respond(200, json=_config())

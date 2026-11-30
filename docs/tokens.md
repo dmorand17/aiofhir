@@ -131,10 +131,10 @@ marked places for your encryption.
 ## Handling `AuthExpired`
 
 `AuthExpired` means the user must sign in again; retrying will not help. Its
-message is fixed and safe to show ("Your health record connection expired.
-Please reconnect to continue."). Catch it where you call aiofhir, delete the
-stored tokens (the example store does this itself), and send the user back
-through sign-in.
+message is fixed and holds no token or patient id, but it is written for logs:
+show users your own wording. Catch it where you call aiofhir, delete the stored
+tokens (the example store does this itself), and send the user back through
+sign-in.
 
 ```python
 from aiofhir import AuthExpired

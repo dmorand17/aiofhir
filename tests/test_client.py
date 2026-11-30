@@ -129,9 +129,7 @@ async def test_second_401_raises_auth_expired() -> None:
             with pytest.raises(AuthExpired):
                 await fhir.read("Patient", "pt-1")
     assert tokens.refreshes == 1
-    assert str(AuthExpired()) == (
-        "Your health record connection expired. Please reconnect to continue."
-    )
+    assert str(AuthExpired()) == "The SMART authorization expired or was revoked; sign in again."
 
 
 async def test_operation_outcome_entries_become_warnings() -> None:

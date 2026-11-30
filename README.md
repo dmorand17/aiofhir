@@ -94,7 +94,7 @@ aiofhir follows these specifications. Each link says where the library uses it.
 | [Patient compartment](https://hl7.org/fhir/R4/compartmentdefinition-patient.html) | Which resources belong to a patient, the basis of patient-scoped search |
 
 **OAuth**: [RFC 7636, PKCE](https://datatracker.ietf.org/doc/html/rfc7636). aiofhir
-always uses S256 and refuses a server that does not support it.
+always uses S256 for sign-in and refuses a server that does not support it.
 
 ## 🛠️ Development
 

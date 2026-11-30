@@ -133,6 +133,8 @@ class SmartClient:
             raise ValueError("use SmartClient.for_ehr_launch for an EHR launch")
         async with self._http() as http:
             configuration = await self._configuration(http)
+            if "S256" not in configuration.code_challenge_methods_supported:
+                raise DiscoveryError("SMART configuration does not support S256 PKCE")
             scope = await self._scope(configuration, http)
         logger.info("preparing authorization request for %s", self.client_id)
         logger.debug("authorization scope %s", scope)
@@ -161,7 +163,6 @@ class SmartClient:
         self._require_redirect_uri()
         async with self._http() as http:
             configuration = await self._configuration(http)
-            scope = await self._scope(configuration, http)
             logger.info("exchanging authorization code for %s", self.client_id)
             body = await self._token_request(
                 configuration,
@@ -173,6 +174,13 @@ class SmartClient:
                 },
                 http,
             )
+            # The response's scope is what was granted. Only a server that omits it
+            # needs the requested scope worked out again, which can read /metadata.
+            granted = body.get("scope")
+            if isinstance(granted, str) and granted:
+                scope = granted
+            else:
+                scope = await self._scope(configuration, http)
         return self._token_set(body, scope)
 
     async def exchange_refresh(
@@ -331,7 +339,7 @@ class SmartClient:
                 self.client_id, configuration.token_endpoint, self._clock()
             )
         elif self.client_secret and _supports(configuration, "client_secret_basic"):
-            headers["Authorization"] = _basic(self.client_id, self.client_secret or "")
+            headers["Authorization"] = _basic(self.client_id, self.client_secret)
         elif self.client_secret and _supports(configuration, "client_secret_post"):
             data["client_secret"] = self.client_secret
         return data, headers

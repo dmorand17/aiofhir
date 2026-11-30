@@ -6,6 +6,7 @@ import respx
 
 from aiofhir.errors import DiscoveryError
 from aiofhir.profiles import GenericProfile, HasteProfile
+from aiofhir.smart import SmartClient
 from aiofhir.smart.discovery import discover
 
 BASE = "http://h.example/w/my-health/lk-demo/api/v1/fhir"
@@ -66,9 +67,28 @@ async def test_discovery_fails_when_every_path_fails() -> None:
             await discover(BASE, HasteProfile(), httpx.AsyncClient())
 
 
-async def test_discovery_requires_s256() -> None:
+async def test_sign_in_requires_s256() -> None:
     body = {**CONFIG, "code_challenge_methods_supported": ["plain"]}
     with respx.mock:
         respx.get(PRIMARY).respond(200, json=body)
-        with pytest.raises(DiscoveryError):
-            await discover(BASE, HasteProfile(), httpx.AsyncClient())
+        smart = SmartClient(BASE, "app", "http://localhost/cb", profile=HasteProfile())
+        with pytest.raises(DiscoveryError, match="S256"):
+            await smart.authorization_request()
+
+
+async def test_backend_services_needs_no_pkce() -> None:
+    """client_credentials uses no PKCE, so a server that lists no S256 still works."""
+    body = {
+        **CONFIG,
+        "code_challenge_methods_supported": [],
+        "scopes_supported": ["system/*.rs"],
+        "token_endpoint_auth_methods_supported": ["client_secret_basic"],
+    }
+    with respx.mock:
+        respx.get(PRIMARY).respond(200, json=body)
+        respx.post("http://h.example/token").respond(
+            200, json={"access_token": "system-access", "expires_in": 300}
+        )
+        smart = SmartClient(BASE, "job", client_secret="s", profile=HasteProfile())
+        tokens = await smart.client_credentials()
+    assert tokens.scope == "system/*.rs"

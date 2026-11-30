@@ -66,8 +66,6 @@ async def discover(
             last_error = DiscoveryError(f"{url} did not return JSON")
             continue
         configuration = _parse(body)
-        if "S256" not in configuration.code_challenge_methods_supported:
-            raise DiscoveryError("SMART configuration does not support S256 PKCE")
         _cache[key] = (_monotonic(), configuration)
         logger.info("discovered SMART configuration for %s", root)
         return configuration

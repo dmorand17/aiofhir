@@ -43,10 +43,13 @@ class FhirError(AiofhirError):
 
 
 class AuthExpired(AiofhirError):
-    """The health-record connection must be signed in again."""
+    """The authorization is no longer usable: the user must sign in again.
+
+    The message contains no token or patient id. Write your own wording for users.
+    """
 
     def __init__(self) -> None:
-        super().__init__("Your health record connection expired. Please reconnect to continue.")
+        super().__init__("The SMART authorization expired or was revoked; sign in again.")
 
 
 class TokenPersistError(AiofhirError):
