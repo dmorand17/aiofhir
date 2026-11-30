@@ -17,7 +17,7 @@ Then, every run:
    Membership for SEED_USER_ID, his Haste User (role member). Invite that User
    in the Haste admin console first.
 
-`python -m haste.seed --cleanup-client` (`just seed-cleanup`) deletes the admin
+`python -m haste.seed --cleanup-client` (`just haste::seed-cleanup`) deletes the admin
 seed client; post bundles/create-seed-client.json again to re-seed.
 
 The admin token and the client secret are never printed.

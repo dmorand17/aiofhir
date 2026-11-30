@@ -130,7 +130,7 @@ async def test_run_smoke_explains_when_no_search_is_allowed() -> None:
         respx.get(path__regex=r"^/r4/(?!metadata)[A-Za-z]+$").respond(403, json=_denied())
         report = await run_smoke(BASE, "aiofhir-smoke", "auth-code", "verifier-1")
     assert "Observation: denied (403)" in report
-    assert "just seed" in report
+    assert "just haste::seed" in report
 
 
 async def test_callback_error_is_reported_instead_of_hanging() -> None:

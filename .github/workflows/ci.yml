@@ -3,6 +3,8 @@ name: CI
 on:
   push:
   pull_request:
+  # The release workflow runs these same checks before it builds.
+  workflow_call:
 
 jobs:
   check:

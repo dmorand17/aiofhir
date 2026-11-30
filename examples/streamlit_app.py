@@ -1,10 +1,10 @@
 """A Streamlit demo of aiofhir: SMART sign-in, then patient-scoped searches.
 
-Run it with `just demo` (Streamlit on port 8765). It reads the repo-root .env:
+Run it with `just demo` (Streamlit on port 8765), which passes it the repo-root .env:
 
 - FHIR_BASE: the FHIR base URL.
 - SMOKE_CLIENT_ID (default aiofhir-smoke): a public SMART client (no secret)
-  whose redirect URIs include DEMO_REDIRECT_URI. `just seed` creates this client
+  whose redirect URIs include DEMO_REDIRECT_URI. `just haste::seed` creates this client
   on Haste with http://localhost:8765/callback, the default here.
 - DEMO_REDIRECT_URI (optional): where the server sends the browser back.
 - AIOFHIR_PROFILE (optional): generic, haste, epic or cerner. Defaults to haste for
@@ -29,12 +29,10 @@ import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 import streamlit as st
-from dotenv import load_dotenv
 
 from aiofhir import AuthExpired, FhirClient, PatientRecord
 from aiofhir.client import SearchResult
@@ -42,8 +40,6 @@ from aiofhir.errors import AiofhirError, FhirError
 from aiofhir.profiles import CernerProfile, EpicProfile, GenericProfile, HasteProfile
 from aiofhir.profiles.base import ServerProfile
 from aiofhir.smart import RefreshingToken, SmartClient, TokenSet, verify_state
-
-load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 DEFAULT_REDIRECT_URI = "http://localhost:8765/callback"
 STATE_TTL_SECONDS = 600.0

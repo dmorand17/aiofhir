@@ -12,7 +12,11 @@ permissions:
   contents: read
 
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -28,11 +32,6 @@ jobs:
             echo "Release tag $TAG does not match v$version in pyproject.toml." >&2
             exit 1
           fi
-      - run: uv sync --locked --all-extras
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run mypy
-      - run: uv run pytest
       - run: uv build
       - uses: actions/upload-artifact@v7
         with:

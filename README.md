@@ -144,9 +144,7 @@ Run `just` with no arguments to list every recipe.
 | Recipe | What it does |
 | --- | --- |
 | `just test [args]` | pytest; arguments pass through, for example `just test tests/test_capability.py -k scope` |
-| `just lint` / `just fmt-check` | ruff lint / check formatting without writing files |
-| `just fmt` / `just fix` | format with ruff / apply ruff autofixes and format |
-| `just typecheck` | mypy strict over `src`, `tests`, `examples` and `haste` |
+| `just fix` | apply ruff autofixes and format |
 | `just lock` | refresh `uv.lock` after changing dependencies |
 | `just discover` | print a server's SMART endpoints, its resource types and the scope aiofhir would request, for `FHIR_BASE` |
 | `just demo` | a Streamlit app that signs in and searches each supported type; see [the examples](https://github.com/dmorand17/aiofhir/tree/main/examples#the-streamlit-demo) |
@@ -172,12 +170,12 @@ covers setup.
 
 | Recipe | What it does |
 | --- | --- |
-| `just seed` | load the provider bundles, the public smoke client, the test patient Walter White (`SEED_USER_ID` is his Haste User), and a second patient, Jesse Pinkman |
-| `just smoke` | sign in as the patient in a browser and search each supported type; `SAVE_TOKENS=1` saves the token for the live tests |
+| `just haste::seed` | load the provider bundles, the public smoke client, the test patient Walter White (`SEED_USER_ID` is his Haste User), and a second patient, Jesse Pinkman |
+| `just haste::smoke` | sign in as the patient in a browser and search each supported type; `SAVE_TOKENS=1` saves the token for the live tests |
 | `AIOFHIR_LIVE=1 just test tests/live` | the Haste live checks, using the saved token |
-| `just check-policy` | check Walter's access policy through `$evaluate-policy`, and that the seed client needs its secret |
-| `just post-bundle PATH` | post a bundle file (for example from `haste/bundles/`) as it is, and check every entry succeeded |
-| `just seed-cleanup` | delete the admin seed client |
+| `just haste::check-policy` | check Walter's access policy through `$evaluate-policy`, and that the seed client needs its secret |
+| `just haste::post-bundle PATH` | post a bundle file (for example from `haste/bundles/`) as it is, and check every entry succeeded |
+| `just haste::seed-cleanup` | delete the admin seed client |
 
 ### Releasing
 

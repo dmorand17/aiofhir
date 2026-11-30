@@ -1,9 +1,9 @@
 """Post a FHIR Bundle (a transaction or batch) to the Haste project, as it is.
 
-    uv run python -m haste.post_bundle PATH          # just post-bundle PATH
+    uv run python -m haste.post_bundle PATH          # just haste::post-bundle PATH
 
 The admin token is ``HASTE_TOKEN``, or a client_credentials token for the seed
-client (``SEED_CLIENT_SECRET``), as for ``just seed``. Every entry of
+client (``SEED_CLIENT_SECRET``), as for ``just haste::seed``. Every entry of
 the response must succeed; otherwise the script exits 1.
 
 The file is sent unchanged. Fill in any ``REPLACE_WITH_...`` placeholder first,

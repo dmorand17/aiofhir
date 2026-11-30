@@ -1,6 +1,6 @@
 """Opt-in checks against the seeded Haste project.
 
-Run `SAVE_TOKENS=1 just smoke` first, signed in as the seeded patient user.
+Run `SAVE_TOKENS=1 just haste::smoke` first, signed in as the seeded patient user.
 That writes haste/.tokens.json. Then run `AIOFHIR_LIVE=1 just test tests/live`.
 FHIR_BASE and SMOKE_CLIENT_ID come from the environment or the
 repo-root .env. AIOFHIR_LIVE_TOKENS overrides the token file path. Rotated
@@ -46,7 +46,7 @@ def _tokens_path() -> Path:
     raw = os.environ.get("AIOFHIR_LIVE_TOKENS", "").strip()
     path = Path(raw) if raw else TOKENS_PATH
     if not path.exists():
-        pytest.fail(f"{path} is missing. Run SAVE_TOKENS=1 just smoke first.")
+        pytest.fail(f"{path} is missing. Run SAVE_TOKENS=1 just haste::smoke first.")
     return path
 
 

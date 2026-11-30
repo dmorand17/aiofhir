@@ -19,7 +19,7 @@ from aiofhir.smart.client import AuthorizationRequest
 from haste.env import ROOT
 from haste.seeding import REDIRECT_URI
 
-# Where `SAVE_TOKENS=1 just smoke` keeps the token for the live tests (gitignored).
+# Where `SAVE_TOKENS=1 just haste::smoke` keeps the token for the live tests (gitignored).
 TOKENS_PATH = ROOT / "haste" / ".tokens.json"
 logger = logging.getLogger(__name__)
 
@@ -117,7 +117,8 @@ async def run_smoke(
             sections.append(line)
         if not allowed:
             sections.append(
-                "no search was allowed: run just seed, and sign in as Walter's User (SEED_USER_ID)"
+                "no search was allowed: run just haste::seed, "
+                "and sign in as Walter's User (SEED_USER_ID)"
             )
         logger.info("forcing one token refresh")
         await holder.refresh()

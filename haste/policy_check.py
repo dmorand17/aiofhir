@@ -12,7 +12,7 @@ live tests:
   evaluates the policy, it never runs the request, so the write cases are safe.
   It needs an admin or owner token, which may name another user.
 * ``probe_cases``: sends the read-only cases for real with the patient's own
-  token (from ``SAVE_TOKENS=1 just smoke``).
+  token (from ``SAVE_TOKENS=1 just haste::smoke``).
 
 The cases come from ``bundles/walter-white.json``: every resource he owns is a
 read the policy must allow. Haste's policy engine cannot see search parameters
@@ -224,7 +224,7 @@ def is_type_search(url: str) -> bool:
 
 
 async def policy_exists(http: httpx.AsyncClient, base: str, admin_token: str) -> bool:
-    """Whether Walter's read policy is on the server (just seed posts it)."""
+    """Whether Walter's read policy is on the server (just haste::seed posts it)."""
     response = await http.get(
         f"{base.rstrip('/')}/AccessPolicyV2/{READ_POLICY_ID}", headers=headers(admin_token)
     )

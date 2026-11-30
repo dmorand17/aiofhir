@@ -1,6 +1,6 @@
 """Record de-identified Haste responses into tests/fixtures/haste.
 
-Uses the patient TokenSet that `SAVE_TOKENS=1 just smoke` wrote. Run with
+Uses the patient TokenSet that `SAVE_TOKENS=1 just haste::smoke` wrote. Run with
 `uv run python -m haste.record_fixtures`. The patient id becomes
 `example-patient`, `meta` and Bundle links are dropped, and the output is
 checked for token material before it is written.
@@ -58,7 +58,7 @@ async def _main() -> None:
     base = os.environ.get("FHIR_BASE", "").strip().rstrip("/")
     path = TOKENS_PATH
     if not base or not path.exists():
-        print("Set FHIR_BASE and run SAVE_TOKENS=1 just smoke first.", file=sys.stderr)
+        print("Set FHIR_BASE and run SAVE_TOKENS=1 just haste::smoke first.", file=sys.stderr)
         raise SystemExit(1)
     tokens = load_tokens(path)
     if not tokens.patient:

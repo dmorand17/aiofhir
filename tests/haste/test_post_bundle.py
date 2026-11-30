@@ -1,4 +1,4 @@
-"""just post-bundle: posts a bundle file unchanged and checks every entry."""
+"""just haste::post-bundle: posts a bundle file unchanged and checks every entry."""
 
 from __future__ import annotations
 

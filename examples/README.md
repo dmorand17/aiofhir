@@ -66,7 +66,7 @@ just demo        # http://localhost:8765, local only
 
 It reads `FHIR_BASE` (and `SMOKE_CLIENT_ID`, default `aiofhir-smoke`) from the
 repo-root `.env`, and needs a public SMART client whose redirect URIs include
-`http://localhost:8765/callback` (on Haste, `just seed` creates it). Set
+`http://localhost:8765/callback` (on Haste, `just haste::seed` creates it). Set
 `DEMO_REDIRECT_URI` for another redirect, and `AIOFHIR_PROFILE` to pick a
 profile. Streamlit comes from the `demo` dependency group, which `just demo`
 installs.

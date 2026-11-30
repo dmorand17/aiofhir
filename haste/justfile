@@ -1,0 +1,22 @@
+# Haste Health tooling. The scripts read the repo-root .env themselves.
+set working-directory := ".."
+
+# Seed Haste: providers, the smoke client, Jesse and Walter. LOG_LEVEL=DEBUG traces requests.
+seed:
+    SYNTHEA_DIR="{{ env_var_or_default('SYNTHEA_DIR', 'haste/synthea-data') }}" uv run python -m haste.seed
+
+# Check Walter's access policy with $evaluate-policy, and that aiofhir-seed needs its secret.
+check-policy:
+    uv run python -m haste.check_policy
+
+# Sign in as Walter in a browser and search each supported type; SAVE_TOKENS=1 keeps the token.
+smoke:
+    uv run python -m haste.smoke
+
+# Post a bundle file to FHIR_BASE as it is, and check every entry succeeded.
+post-bundle path:
+    uv run python -m haste.post_bundle {{path}}
+
+# Delete the admin seed client (aiofhir-seed). Repeat setup step 2 to seed again.
+seed-cleanup:
+    uv run python -m haste.seed --cleanup-client

@@ -9,7 +9,7 @@ Skipped unless AIOFHIR_LIVE=1. Each test needs a little more set up:
   SEED_CLIENT_SECRET. Runs every case through ``$evaluate-policy``; nothing is
   written.
 * ``test_patient_scoped_token_reaches_only_the_patient``: ``haste/.tokens.json``
-  from ``SAVE_TOKENS=1 just smoke`` signed in as Walter, as for
+  from ``SAVE_TOKENS=1 just haste::smoke`` signed in as Walter, as for
   tests/live/test_haste.py.
 
 Only GET requests are sent with patient tokens.
@@ -79,7 +79,9 @@ async def test_policy_matrix_through_evaluate_policy() -> None:
     user_id = _env("SEED_USER_ID", skip_hint="set it to Walter White's User id")
     token = await admin_token()  # HASTE_TOKEN, or the seed client's token
     async with httpx.AsyncClient(timeout=30.0) as http:
-        assert await policy_exists(http, base, token), "Walter's policy is missing; run just seed"
+        assert await policy_exists(http, base, token), (
+            "Walter's policy is missing; run just haste::seed"
+        )
         cases = policy_cases()
         results = await evaluate_cases(http, base, token, user_id=user_id, cases=cases)
     failed = [result for result in results if not result.passed]
@@ -102,4 +104,6 @@ async def _probe(path: Path) -> None:
 
 
 async def test_patient_scoped_token_reaches_only_the_patient() -> None:
-    await _probe(_token_file("AIOFHIR_LIVE_TOKENS", ".tokens.json", "run SAVE_TOKENS=1 just smoke"))
+    await _probe(
+        _token_file("AIOFHIR_LIVE_TOKENS", ".tokens.json", "run SAVE_TOKENS=1 just haste::smoke")
+    )

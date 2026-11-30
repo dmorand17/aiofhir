@@ -1,6 +1,6 @@
 """Check Walter White's access policy and the admin seed client on a Haste project.
 
-    uv run python -m haste.check_policy               # just check-policy
+    uv run python -m haste.check_policy               # just haste::check-policy
 
 Nothing signs in as Walter and nothing is written:
 
@@ -12,7 +12,7 @@ Nothing signs in as Walter and nothing is written:
    token with ``SEED_CLIENT_SECRET`` as for the seed.
 
 To send the read cases for real with Walter's own token, run
-``SAVE_TOKENS=1 just smoke``, then the live tests in
+``SAVE_TOKENS=1 just haste::smoke``, then the live tests in
 ``tests/live/test_haste_policy.py``.
 
 Reads FHIR_BASE and SEED_USER_ID (Walter's User) from the environment or ``.env``.
@@ -62,7 +62,7 @@ async def _main() -> int:
         token = await admin_token()
         print(f"admin token: {describe_claims(token_claims(token))}")
         if not await policy_exists(http, base, token):
-            print(f"FAIL AccessPolicyV2/{READ_POLICY_ID} is missing: run just seed")
+            print(f"FAIL AccessPolicyV2/{READ_POLICY_ID} is missing: run just haste::seed")
             return 1
         cases = policy_cases()
         evaluated = await evaluate_cases(http, base, token, user_id=user_id, cases=cases)
