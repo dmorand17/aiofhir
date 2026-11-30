@@ -7,24 +7,11 @@ change the API.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
 aiofhir is now a general SMART on FHIR client. Resource types come from the
 server's CapabilityStatement instead of a built-in list, and the
 resource-specific record helpers are gone.
-
-### Removed
-
-- **Breaking:** the ten record helpers (`upcoming_appointments`,
-  `active_medications`, `allergies`, `conditions`, `recent_labs`,
-  `immunizations`, `vital_signs`, `past_visits`, `procedures`, `documents`),
-  `Summary`, `Item`, `Citation`, `aiofhir.display`, the `Record` protocol and
-  `RECORD_HELPERS`. Use `PatientRecord.search_raw`.
-- **Breaking:** `RemoteRecord` and the `aiofhir[server]` extra.
-- **Breaking:** `ServerProfile.resolve_medication`, `code_text` and
-  `medication_reference_id`, which only the medication helper used.
-- **Breaking:** `aiofhir.smart.scopes.READ_RESOURCES`.
-- **Breaking:** `aiofhir.log.configure_logging` and `configure_cli_logging`.
-  aiofhir no longer offers to configure the root logger; set
-  `AIOFHIR_LOG_LEVEL`, and add `RedactingFilter` to your own handlers.
 
 ### Added
 
@@ -33,36 +20,53 @@ resource-specific record helpers are gone.
 - `PatientRecord.searchable_types()`: the types `search_raw` accepts.
 - `aiofhir.smart.ClientCredentialsToken`: a token provider for SMART Backend
   Services that requests a new token before expiry and after a 401.
-- `docs/tokens.md`: managing tokens in an app (per-user storage, several
-  processes, sign-out), with `examples/token_store.py`.
-- Examples: `standalone_launch.py` (command-line sign-in), `saved_session.py`
-  (resume and refresh saved tokens) and `backend_services.py`
-  (`client_credentials`), with `examples/README.md`.
-
 - `AIOFHIR_LOG_LEVEL`: set it to see aiofhir's logs with no logging code. It
-  changes only the `aiofhir` logger. Records go to the app's handlers when it has
-  any; while it has none, aiofhir prints them to stderr, redacted.
-
-- `examples/streamlit_app.py` (`just demo`): a Streamlit app that signs a patient
-  in, shows their Patient resource and a patient-scoped search of each type the
-  server supports, and tries to open another patient to show aiofhir and the
-  server each refusing. Streamlit comes from a new `demo` dependency
-  group.
+  changes only the `aiofhir` logger. Records go to the app's handlers when it
+  has any; while it has none, aiofhir prints them to stderr, redacted.
+- Docs: `docs/tokens.md` (managing tokens in an app: per-user storage, several
+  processes, sign-out), `docs/search.md` (search recipes), and a complete
+  script and error handling in `docs/getting-started.md`.
+- Examples: `standalone_launch.py` (command-line sign-in), `saved_session.py`
+  (resume and refresh saved tokens), `token_store.py` (per-user tokens in your
+  own store, refreshed safely across processes) and `backend_services.py`
+  (`client_credentials`), with `examples/README.md`.
+- `examples/streamlit_app.py` (`just demo`): a Streamlit app that signs a
+  patient in, searches each type the server supports, and tries to open
+  another patient to show aiofhir and the server each refusing. Streamlit
+  comes from a `demo` dependency group.
 
 ### Changed
 
-- **Breaking:** `PatientRecord.search_raw` accepts the types the server's
-  CapabilityStatement lists with a `patient` search parameter, plus `Patient`,
-  instead of a fixed list of ten. It fetches `/metadata` once per `FhirClient`.
-  `PatientRecord` no longer takes `clock`.
+- `PatientRecord.search_raw` accepts the types the server's CapabilityStatement
+  lists with a `patient` search parameter, plus `Patient`, instead of a fixed
+  list of ten. `PatientRecord` no longer takes `clock`.
 - When `scopes_supported` lists no wildcard scope, the scope asks for each type
   the CapabilityStatement can read or search (and `scopes_supported` lists),
-  instead of a fixed list of eleven. `SmartClient` fetches `/metadata` only in
-  that case. `scopes_from_capabilities` and `system_scopes_from_capabilities`
-  take the types as `resources`.
-- A failed sign-in now says why. `TokenError` names the token endpoint's status,
+  instead of a fixed list of eleven. `scopes_from_capabilities` and
+  `system_scopes_from_capabilities` take the types as `resources`.
+- `SmartClient` reads `/metadata` at most once per client, and only when the
+  server offers no wildcard scope. Each sign-in, refresh or token call uses one
+  connection.
+- A failed sign-in says why. `TokenError` names the token endpoint's status,
   `error` and `error_description` (redacted), and the token endpoint's refusals
   are logged at INFO, including the `invalid_grant` behind `AuthExpired`.
+- The docs recommend public clients (PKCE, no secret) for sign-in, and keep
+  client secrets for `client_credentials`.
+
+### Removed
+
+- The ten record helpers (`upcoming_appointments`, `active_medications`,
+  `allergies`, `conditions`, `recent_labs`, `immunizations`, `vital_signs`,
+  `past_visits`, `procedures`, `documents`), `Summary`, `Item`, `Citation`,
+  `aiofhir.display`, the `Record` protocol and `RECORD_HELPERS`. Use
+  `PatientRecord.search_raw`.
+- `RemoteRecord` and the `aiofhir[server]` extra.
+- `ServerProfile.resolve_medication`, `code_text` and
+  `medication_reference_id`, which only the medication helper used.
+- `aiofhir.smart.scopes.READ_RESOURCES`.
+- `aiofhir.log.configure_logging` and `configure_cli_logging`: aiofhir no
+  longer configures the root logger. Set `AIOFHIR_LOG_LEVEL`, and add
+  `RedactingFilter` to your own handlers.
 
 ## [0.1.1] - 2026-11-27
 
@@ -152,6 +156,7 @@ Health (Cerner) profiles are not yet verified against their sandboxes.
 - Redacting log helpers: tokens, person references and patient-identifying
   search values are removed from log lines.
 
-[Unreleased]: https://github.com/dmorand17/aiofhir/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/dmorand17/aiofhir/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/dmorand17/aiofhir/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/dmorand17/aiofhir/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/dmorand17/aiofhir/releases/tag/v0.1.0
