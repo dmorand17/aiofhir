@@ -4,8 +4,8 @@ Run it with `just demo` (Streamlit on port 8765), which passes it the repo-root 
 
 - FHIR_BASE: the FHIR base URL.
 - SMOKE_CLIENT_ID (default aiofhir-smoke): a public SMART client (no secret)
-  whose redirect URIs include DEMO_REDIRECT_URI. `just haste::seed` creates this client
-  on Haste with http://localhost:8765/callback, the default here.
+  whose redirect URIs include DEMO_REDIRECT_URI (default
+  http://localhost:8765/callback).
 - DEMO_REDIRECT_URI (optional): where the server sends the browser back.
 - AIOFHIR_PROFILE (optional): generic, haste, epic or cerner. Defaults to haste for
   a Haste URL, otherwise generic.
@@ -226,8 +226,8 @@ def sign_in(smart: SmartClient) -> None:
     if url:
         st.link_button("Continue to the sign-in page", url)
         st.caption(
-            "Use a private window if you are signed in to the server as an admin: "
-            "Haste gives patient access only to a `member` user linked to a Patient."
+            "Sign in as a patient user. Use a private window if your browser is "
+            "already signed in to the server as someone else."
         )
 
 

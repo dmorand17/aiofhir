@@ -36,7 +36,6 @@ dev = [
     "mypy>=1.14",
     "pytest>=8.3",
     "pytest-asyncio>=0.25",
-    "python-dotenv>=1.0",
     "respx>=0.22",
     "ruff>=0.8",
 ]
@@ -48,7 +47,7 @@ demo = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/aiofhir"]
 
-# The sdist is the library and its docs; plans, reviews and Haste tooling stay in the repo.
+# The sdist is the library and its docs; examples, tests, plans and reviews stay in the repo.
 [tool.hatch.build.targets.sdist]
 include = ["/src/aiofhir", "/docs", "/README.md", "/CHANGELOG.md", "/LICENSE", "/pyproject.toml"]
 
@@ -74,7 +73,7 @@ select = ["E", "F", "I", "UP", "B", "G"]
 [tool.mypy]
 python_version = "3.13"
 strict = true
-files = ["src", "tests", "examples", "haste"]
+files = ["src", "tests", "examples"]
 mypy_path = "src"
 # Test files import shared helpers as `tests.helpers`; name modules by their path.
 explicit_package_bases = true

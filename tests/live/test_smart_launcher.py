@@ -31,7 +31,6 @@ from aiofhir.smart import (
     TokenSet,
     parse_ehr_launch,
 )
-from haste.policy_check import belongs_to
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("AIOFHIR_LAUNCHER") != "1",
@@ -96,6 +95,11 @@ async def _sign_in(smart: SmartClient, launch: str | None = None) -> TokenSet:
     return await smart.exchange_code(params["code"][0], request.code_verifier)
 
 
+def _names(resource: dict[str, Any], patient_id: str) -> bool:
+    references = [resource.get(key, {}).get("reference") for key in ("subject", "patient")]
+    return f"Patient/{patient_id}" in references
+
+
 async def test_standalone_launch_reads_the_patients_record_and_refreshes() -> None:
     base = f"{LAUNCHER}/sim/{_options('patient-standalone', patient=PATIENT)}/fhir"
     smart = SmartClient(base, client_id="aiofhir-test", redirect_uri=REDIRECT_URI)
@@ -115,7 +119,7 @@ async def test_standalone_launch_reads_the_patients_record_and_refreshes() -> No
         assert {"Patient", "Observation", "Condition"} <= await record.searchable_types()
         conditions = await record.search_raw("Condition")
         assert conditions.resources
-        assert all(belongs_to(item, PATIENT) for item in conditions.resources)
+        assert all(_names(item, PATIENT) for item in conditions.resources)
         await holder.refresh()
     assert saved and saved[-1].patient == PATIENT
 
@@ -132,7 +136,7 @@ async def test_ehr_launch_gets_the_patient_in_context() -> None:
     async with FhirClient(ISS, RefreshingToken(smart, tokens), profile=smart.profile) as fhir:
         immunizations = await PatientRecord(fhir, patient_id=PATIENT).search_raw("Immunization")
     assert immunizations.resources
-    assert all(belongs_to(item, PATIENT) for item in immunizations.resources)
+    assert all(_names(item, PATIENT) for item in immunizations.resources)
 
 
 async def test_backend_services_with_a_private_key() -> None:

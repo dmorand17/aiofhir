@@ -6,9 +6,9 @@
 
 - Run `just check` before finishing. It syncs from `uv.lock`, then runs ruff, the format check, mypy, and pytest.
 - `just test` runs pytest. Extra arguments are passed through.
-- The Haste recipes are a `just` module: `just haste::seed`, `just haste::smoke`, and so on (`just --list haste`).
 - `just test-launcher` runs every flow live against the public SMART Health IT launcher (network, no account). Run it after changing sign-in, scopes or tokens.
 - Supported Python is 3.13 through 3.15 (the CI matrix). mypy is strict.
+- The Haste Health seed, smoke and policy harness is in the separate `aiofhir-haste` repo, which tests a sibling checkout of this one. `HasteProfile` and its recorded fixtures stay here.
 
 ## Layout
 
@@ -17,7 +17,6 @@
 - `src/aiofhir/client.py`: `FhirClient` (read, search, paging, retries).
 - `src/aiofhir/record.py`: `PatientRecord.search_raw`, scoped to the token's patient.
 - `src/aiofhir/profiles/`: per-server quirks.
-- `haste/`: seed, smoke and policy tooling for the live Haste project. Not part of the package.
 
 ## Library rules
 

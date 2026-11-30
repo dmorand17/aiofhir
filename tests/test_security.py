@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import logging
-import stat
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -198,14 +196,3 @@ def test_library_attaches_only_a_null_handler() -> None:
     handlers = logging.getLogger("aiofhir").handlers
     assert aiofhir.__version__
     assert handlers and all(isinstance(h, logging.NullHandler) for h in handlers)
-
-
-# S6: env files that hold secrets are owner-only.
-def test_save_env_value_makes_the_file_owner_only(tmp_path: Path) -> None:
-    from haste.login import save_env_value
-
-    env_file = tmp_path / ".env"
-    env_file.write_text("BASE=x\n")
-    env_file.chmod(0o644)
-    save_env_value(env_file, "SEED_CLIENT_SECRET", "s3cret")
-    assert stat.S_IMODE(env_file.stat().st_mode) == 0o600

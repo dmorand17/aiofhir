@@ -40,6 +40,8 @@ change the API.
 
 ### Removed
 
+- The Haste Health tooling (`haste/`, `just haste::…` and its tests) moved to a
+  separate repository. `HasteProfile` and its recorded fixtures stay.
 - The profiles' unused `name` attribute, and `aiofhir.profiles.base.discovery_fallback`
   (its only caller, `HasteProfile`, builds the fallback itself).
 - Internal names that looked public: `aiofhir.client.check_resource_type` and

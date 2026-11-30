@@ -51,8 +51,7 @@ or your server works alone ([backend services](https://github.com/dmorand17/aiof
 Runnable versions are in [`examples/`](https://github.com/dmorand17/aiofhir/tree/main/examples).
 
 Epic and Oracle Health (Cerner) profiles are not yet verified against their
-sandboxes. Every flow is tested live against the public SMART Health IT launcher,
-and patient access policies against Haste Health.
+sandboxes. Every flow is tested live against the public SMART Health IT launcher.
 
 ## 🔒 Security model
 
@@ -109,9 +108,7 @@ just            # list every recipe
 
 Unit tests need no network. `just test-launcher` runs every flow live against
 the public [SMART Health IT launcher](https://launch.smarthealthit.org), with no
-account. The Haste Health suite checks patient access policies and revocation;
-[`haste/README.md`](https://github.com/dmorand17/aiofhir/blob/main/haste/README.md)
-covers its setup (`just haste::…`).
+account.
 
 **Releasing:** add the version to `CHANGELOG.md` and `pyproject.toml`, merge to
 `main`, then publish a GitHub release tagged `v<version>`. The release workflow

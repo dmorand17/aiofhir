@@ -1,6 +1,3 @@
-# Haste Health tooling: just haste::seed, haste::smoke, ... (just --list haste)
-mod haste
-
 # Pass the repo-root .env to the commands that read settings, when it exists.
 env_file := if path_exists(".env") == "true" { "--env-file .env" } else { "" }
 
