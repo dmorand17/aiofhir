@@ -20,7 +20,7 @@ AIOFHIR_LIVE=1 just test tests/live             # step 7
 | `smoke.py`, `login.py` | `just smoke`: browser sign-in as Walter, a search of each type, one forced refresh |
 | `post_bundle.py` | `just post-bundle PATH`: posts a bundle file as it is and checks every entry succeeded |
 | `policy_model.py` | Offline model of Haste's rule engine, used by `tests/haste/test_policy.py` |
-| `bundles/` | Bundles you post: the admin seed client, Walter White, `client-app`, and an old cleanup batch |
+| `bundles/` | Bundles you post: the admin seed client, Walter White, Jesse Pinkman, `client-app`, and an old cleanup batch |
 | `synthea-data/` | Practitioner and hospital bundles the seed loads (`SYNTHEA_DIR`) |
 
 Unit tests are in `tests/haste/`; the opt-in live tests are in `tests/live/`.
@@ -124,7 +124,9 @@ just seed
 
 1. posts the Synthea practitioner and hospital bundles from `synthea-data/`;
 2. creates the public `aiofhir-smoke` client (or makes an existing one public);
-3. posts `bundles/walter-white.json` with `SEED_USER_ID` in place of
+3. posts `bundles/jesse-pinkman.json`, the other patient (see *The other
+   patient: Jesse Pinkman*);
+4. posts `bundles/walter-white.json` with `SEED_USER_ID` in place of
    `REPLACE_WITH_USER_ID`, so his Membership links that User to him.
 
 The admin token is `HASTE_TOKEN` when set, otherwise a `client_credentials`
@@ -148,9 +150,10 @@ admin token (`HASTE_TOKEN`, or the seed client's `SEED_CLIENT_SECRET`). It
 
 1. asks the token endpoint for an `aiofhir-seed` token without a secret, which
    must fail with `invalid_client`;
-2. runs about 80 requests through `AccessPolicyV2/walter-white-read/$evaluate-policy`
+2. runs about 100 requests through `AccessPolicyV2/walter-white-read/$evaluate-policy`
    as Walter's User: a read of every resource in his bundle, his own searches,
-   and the requests he must not get. Haste only evaluates them, so the write
+   and the requests he must not get, including a read of every record of
+   Jesse Pinkman's. Haste only evaluates them, so the write
    cases are safe.
 
 Step 7 sends the read cases for real with Walter's own token: a denied case
@@ -301,6 +304,21 @@ sign in with his User's email and password through any client: `client-app`
 
 To add data, add entries to the bundle and run `just seed` again. A resource
 type outside his policy is denied to him until the policy lists it.
+
+### The other patient: Jesse Pinkman
+
+`bundles/jesse-pinkman.json` is a second, fictional patient, Jesse Pinkman, with
+a chart of his own: medication requests (a referenced `Medication`, a contained
+one, a completed course), appointments, conditions (one resolved), an allergy,
+labs, vitals, an immunization, encounters, a procedure and a visit note. Every
+entry is a PUT by a fixed id, and `just seed` posts it on every run.
+
+He is data only: no User, no Membership, no access policy, so nobody signs in as
+him. He is the record Walter must not reach. `just check-policy` asks Haste
+whether Walter may read each of Jesse's records (it must say no), and the live
+tests check that Walter's searches return none of Jesse's data. His
+`Medication` is the exception: medications are shared reference data, and
+Walter's policy lets him read any of them.
 
 ### Walter's access policy
 

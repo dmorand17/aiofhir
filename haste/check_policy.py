@@ -34,7 +34,6 @@ from haste.policy_check import (
     client_is_confidential,
     describe_claims,
     evaluate_cases,
-    find_other_observation,
     format_results,
     gap_count,
     policy_cases,
@@ -42,7 +41,7 @@ from haste.policy_check import (
     token_claims,
 )
 from haste.seed import admin_token
-from haste.seeding import PATIENT_ID, READ_POLICY_ID, SEED_CLIENT_ID, AdminTokenError
+from haste.seeding import READ_POLICY_ID, SEED_CLIENT_ID, AdminTokenError
 
 
 def _env(name: str) -> str:
@@ -74,10 +73,7 @@ async def _main() -> int:
         if not await policy_exists(http, base, token):
             print(f"FAIL AccessPolicyV2/{READ_POLICY_ID} is missing: run just seed")
             return 1
-        other = await find_other_observation(http, base, token, PATIENT_ID)
-        cases = policy_cases(other_observation=other)
-        if other is None:
-            print("note: no other patient's Observation found; that read case is skipped")
+        cases = policy_cases()
         evaluated = await evaluate_cases(http, base, token, user_id=user_id, cases=cases)
         print(f"\n$evaluate-policy as User/{user_id}:")
         print(format_results(evaluated))

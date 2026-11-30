@@ -1,0 +1,772 @@
+{
+  "resourceType": "Bundle",
+  "type": "transaction",
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "jesse-pinkman",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jesse-pinkman"
+          }
+        ],
+        "active": true,
+        "name": [
+          {
+            "use": "official",
+            "family": "Pinkman",
+            "given": [
+              "Jesse",
+              "Bruce"
+            ]
+          }
+        ],
+        "gender": "male",
+        "birthDate": "1984-09-24",
+        "address": [
+          {
+            "use": "home",
+            "line": "9809 Margo Street",
+            "city": "Albuquerque",
+            "state": "NM",
+            "postalCode": "87104",
+            "country": "US"
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Patient/jesse-pinkman"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Medication",
+        "id": "jp-med-sertraline",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-med-sertraline"
+          }
+        ],
+        "code": {
+          "text": "Sertraline 50 mg tablet"
+        }
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Medication/jp-med-sertraline"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "jp-mr-sertraline",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-mr-sertraline"
+          }
+        ],
+        "status": "active",
+        "intent": "order",
+        "subject": {
+          "reference": "Patient/jesse-pinkman"
+        },
+        "authoredOn": "2026-07-08",
+        "medicationReference": {
+          "reference": "Medication/jp-med-sertraline"
+        },
+        "dosageInstruction": [
+          {
+            "text": "Take 1 tablet every morning"
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "MedicationRequest/jp-mr-sertraline"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "jp-mr-albuterol",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-mr-albuterol"
+          }
+        ],
+        "status": "active",
+        "intent": "order",
+        "subject": {
+          "reference": "Patient/jesse-pinkman"
+        },
+        "authoredOn": "2026-03-12",
+        "contained": [
+          {
+            "resourceType": "Medication",
+            "id": "albuterol",
+            "code": {
+              "text": "Albuterol 90 mcg inhaler"
+            }
+          }
+        ],
+        "medicationReference": {
+          "reference": "#albuterol"
+        },
+        "dosageInstruction": [
+          {
+            "text": "Inhale 2 puffs every 4 to 6 hours as needed"
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "MedicationRequest/jp-mr-albuterol"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "jp-mr-ibuprofen",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-mr-ibuprofen"
+          }
+        ],
+        "status": "completed",
+        "intent": "order",
+        "subject": {
+          "reference": "Patient/jesse-pinkman"
+        },
+        "authoredOn": "2026-09-02",
+        "medicationCodeableConcept": {
+          "text": "Ibuprofen 600 mg tablet"
+        },
+        "dosageInstruction": [
+          {
+            "text": "Take 1 tablet every 8 hours with food for 7 days"
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "MedicationRequest/jp-mr-ibuprofen"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "AllergyIntolerance",
+        "id": "jp-allergy-latex",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-allergy-latex"
+          }
+        ],
+        "patient": {
+          "reference": "Patient/jesse-pinkman"
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "text": "Latex"
+        },
+        "reaction": [
+          {
+            "manifestation": [
+              {
+                "text": "Contact dermatitis"
+              }
+            ]
+          }
+        ],
+        "recordedDate": "2026-03-12"
+      },
+      "request": {
+        "method": "PUT",
+        "url": "AllergyIntolerance/jp-allergy-latex"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "jp-cond-asthma",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-cond-asthma"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/jesse-pinkman"
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                "code": "problem-list-item"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Mild persistent asthma"
+        },
+        "onsetDateTime": "2019-05-01"
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Condition/jp-cond-asthma"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "jp-cond-anxiety",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-cond-anxiety"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/jesse-pinkman"
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                "code": "problem-list-item"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Generalized anxiety disorder"
+        },
+        "onsetDateTime": "2026-07-08"
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Condition/jp-cond-anxiety"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "jp-cond-ankle-sprain",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-cond-ankle-sprain"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/jesse-pinkman"
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "resolved"
+            }
+          ]
+        },
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-category",
+                "code": "encounter-diagnosis"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "Sprain of left ankle"
+        },
+        "onsetDateTime": "2026-09-02",
+        "abatementDateTime": "2026-10-10"
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Condition/jp-cond-ankle-sprain"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "jp-lab-cbc-wbc",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-lab-cbc-wbc"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/jesse-pinkman"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "6690-2"
+            }
+          ],
+          "text": "White blood cell count"
+        },
+        "effectiveDateTime": "2026-07-08T16:00:00Z",
+        "valueQuantity": {
+          "value": 6.8,
+          "unit": "10*3/uL"
+        }
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Observation/jp-lab-cbc-wbc"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "jp-vital-weight",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-vital-weight"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/jesse-pinkman"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "29463-7"
+            }
+          ],
+          "text": "Body weight"
+        },
+        "effectiveDateTime": "2026-09-02T19:20:00Z",
+        "valueQuantity": {
+          "value": 68.1,
+          "unit": "kg"
+        }
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Observation/jp-vital-weight"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "jp-vital-bp",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-vital-bp"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/jesse-pinkman"
+        },
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "85354-9"
+            }
+          ],
+          "text": "Blood pressure"
+        },
+        "effectiveDateTime": "2026-09-02T19:20:00Z",
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "8480-6"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 124,
+              "unit": "mmHg"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "8462-4"
+                }
+              ]
+            },
+            "valueQuantity": {
+              "value": 79,
+              "unit": "mmHg"
+            }
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Observation/jp-vital-bp"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "jp-imm-tdap",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-imm-tdap"
+          }
+        ],
+        "patient": {
+          "reference": "Patient/jesse-pinkman"
+        },
+        "status": "completed",
+        "vaccineCode": {
+          "text": "Tdap"
+        },
+        "occurrenceDateTime": "2026-09-02"
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Immunization/jp-imm-tdap"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "jp-enc-urgent",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-enc-urgent"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/jesse-pinkman"
+        },
+        "status": "finished",
+        "class": {
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+          "code": "AMB"
+        },
+        "type": [
+          {
+            "text": "Urgent care visit"
+          }
+        ],
+        "period": {
+          "start": "2026-09-02T19:00:00Z",
+          "end": "2026-09-02T20:10:00Z"
+        }
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/jp-enc-urgent"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "jp-enc-behavioral",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-enc-behavioral"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/jesse-pinkman"
+        },
+        "status": "finished",
+        "class": {
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+          "code": "AMB"
+        },
+        "type": [
+          {
+            "text": "Behavioral health intake"
+          }
+        ],
+        "period": {
+          "start": "2026-07-08T15:00:00Z",
+          "end": "2026-07-08T16:00:00Z"
+        }
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Encounter/jp-enc-behavioral"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Procedure",
+        "id": "jp-proc-ankle-xray",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-proc-ankle-xray"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/jesse-pinkman"
+        },
+        "status": "completed",
+        "code": {
+          "text": "X-ray of left ankle"
+        },
+        "performedDateTime": "2026-09-02T19:30:00Z"
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Procedure/jp-proc-ankle-xray"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "jp-doc-urgent-note",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-doc-urgent-note"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/jesse-pinkman"
+        },
+        "status": "current",
+        "type": {
+          "text": "Progress note"
+        },
+        "description": "Urgent care note: ankle sprain",
+        "date": "2026-09-02T20:30:00Z",
+        "content": [
+          {
+            "attachment": {
+              "contentType": "text/plain",
+              "title": "Visit note"
+            }
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "DocumentReference/jp-doc-urgent-note"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Appointment",
+        "id": "jp-appt-therapy",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-appt-therapy"
+          }
+        ],
+        "status": "booked",
+        "start": "2026-12-10T22:00:00Z",
+        "end": "2026-12-10T22:50:00Z",
+        "description": "Therapy session",
+        "participant": [
+          {
+            "actor": {
+              "reference": "Patient/jesse-pinkman"
+            },
+            "status": "accepted"
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Appointment/jp-appt-therapy"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Appointment",
+        "id": "jp-appt-pt",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-appt-pt"
+          }
+        ],
+        "status": "pending",
+        "start": "2026-12-18T17:00:00Z",
+        "end": "2026-12-18T17:45:00Z",
+        "description": "Physical therapy: ankle",
+        "participant": [
+          {
+            "actor": {
+              "reference": "Patient/jesse-pinkman"
+            },
+            "status": "accepted"
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Appointment/jp-appt-pt"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Appointment",
+        "id": "jp-appt-asthma",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-appt-asthma"
+          }
+        ],
+        "status": "booked",
+        "start": "2027-01-26T16:00:00Z",
+        "end": "2027-01-26T16:30:00Z",
+        "description": "Asthma check",
+        "participant": [
+          {
+            "actor": {
+              "reference": "Patient/jesse-pinkman"
+            },
+            "status": "accepted"
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Appointment/jp-appt-asthma"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Appointment",
+        "id": "jp-appt-past",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-appt-past"
+          }
+        ],
+        "status": "fulfilled",
+        "start": "2026-10-10T16:30:00Z",
+        "end": "2026-10-10T17:00:00Z",
+        "description": "Ankle follow-up",
+        "participant": [
+          {
+            "actor": {
+              "reference": "Patient/jesse-pinkman"
+            },
+            "status": "accepted"
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Appointment/jp-appt-past"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Appointment",
+        "id": "jp-appt-cancelled",
+        "identifier": [
+          {
+            "system": "https://aiofhir.dev/seed",
+            "value": "jp-appt-cancelled"
+          }
+        ],
+        "status": "cancelled",
+        "start": "2026-11-05T18:00:00Z",
+        "end": "2026-11-05T19:00:00Z",
+        "description": "Dental cleaning",
+        "participant": [
+          {
+            "actor": {
+              "reference": "Patient/jesse-pinkman"
+            },
+            "status": "accepted"
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Appointment/jp-appt-cancelled"
+      }
+    }
+  ]
+}

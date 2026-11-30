@@ -28,33 +28,30 @@ from haste.policy_check import (
 from haste.policy_model import PolicyError, decide, evaluate_policy, parse_request
 from haste.seeding import (
     COMPARTMENT_TYPES,
+    OTHER_PATIENT_ID,
     PATIENT_ID,
     READ_POLICY_ID,
     SEED_CLIENT_ID,
     delete_seed_client,
+    other_resources,
     read_policy,
     searchable_types,
     walter_resources,
 )
 
 PATIENT = PATIENT_ID
+JESSE_LAB = "jp-lab-cbc-wbc"
 BASE = "https://api.haste.health/w/acme/demo/api/v1/fhir"
 TOKEN_URL = "https://api.haste.health/w/acme/demo/oidc/token"
 
 
 def _store() -> dict[str, dict[str, Any]]:
-    """What Walter's bundle writes, plus one Observation of someone else."""
-    store = dict(walter_resources())
-    store["Observation/obs-other"] = {
-        "resourceType": "Observation",
-        "id": "obs-other",
-        "subject": {"reference": "Patient/someone-else"},
-    }
-    return store
+    """What the seed writes: Walter's bundle and Jesse Pinkman's."""
+    return {**walter_resources(), **other_resources()}
 
 
 def _cases() -> list[PolicyCase]:
-    return policy_cases(other_observation="obs-other")
+    return policy_cases()
 
 
 def _policy() -> dict[str, Any]:
@@ -180,6 +177,17 @@ def test_the_gaps_are_the_parameter_only_denials() -> None:
     assert not is_type_search("?_type=Patient")
 
 
+def test_every_record_of_jesses_is_a_read_walter_is_denied() -> None:
+    denied = {case.url for case in _cases() if not case.allow and not case.gap}
+    kinds = set(searchable_types())
+    jesse = [key for key in other_resources() if key.split("/", 1)[0] in kinds]
+    assert f"Patient/{OTHER_PATIENT_ID}" in jesse and f"Observation/{JESSE_LAB}" in jesse
+    for key in jesse:
+        assert key in denied, key
+    # His Medication is shared reference data: any patient may read it, like Walter's.
+    assert decide(_policy(), "GET", "Medication/jp-med-sertraline", _store())
+
+
 def test_every_resource_walter_owns_is_a_read_case() -> None:
     reads = {case.url for case in _cases() if case.allow and "?" not in case.url}
     for key in walter_resources():
@@ -278,7 +286,7 @@ def test_a_target_check_that_ignores_the_patient_leaks_another_record() -> None:
     for rule in _children(policy):
         if rule["name"] == "read-by-subject":
             rule["condition"]["expression"]["expression"] = "%target.id.exists()"
-    assert decide(policy, "GET", "Observation/obs-other", _store())
+    assert decide(policy, "GET", f"Observation/{JESSE_LAB}", _store())
 
 
 def test_another_patients_policy_denies_this_patients_record() -> None:
@@ -318,7 +326,7 @@ def test_the_old_read_anything_policy_fails_this_matrix() -> None:
     }
     store = _store()
     assert decide(old, "GET", "Patient", store)
-    assert decide(old, "GET", "Observation/obs-other", store)
+    assert decide(old, "GET", f"Observation/{JESSE_LAB}", store)
     assert decide(old, "GET", "_history", store)
     assert decide(old, "GET", "ClientApplication/aiofhir-smoke", store)
 

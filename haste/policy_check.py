@@ -38,18 +38,18 @@ import httpx
 from haste.seeding import (
     CLIENT_ID,
     COMPARTMENT_TYPES,
+    OTHER_PATIENT_ID,
     PATIENT_ID,
     READ_POLICY_ID,
     REDIRECT_URI,
     SEED_SYSTEM,
     SHARED_READ_TYPES,
+    other_resources,
     raise_if_token_rejected,
     searchable_types,
     walter_resources,
 )
 
-# An id no seed writes. The policy decides on the id alone, so it need not exist.
-OTHER_PATIENT = "aiofhir-not-walter"
 APPROVED = "Policy approved user access."
 DENIED = "Policy denied user access."
 Json = dict[str, Any]
@@ -92,13 +92,13 @@ class CaseResult:
         )
 
 
-def policy_cases(
-    *,
-    other_patient: str = OTHER_PATIENT,
-    other_observation: str | None = None,
-) -> list[PolicyCase]:
-    """What Walter may and may not do, as relative FHIR request URLs."""
-    p, o = PATIENT_ID, other_patient
+def policy_cases() -> list[PolicyCase]:
+    """What Walter may and may not do, as relative FHIR request URLs.
+
+    The other patient is Jesse Pinkman (``bundles/jesse-pinkman.json``): every
+    record of his is a read Walter must be denied.
+    """
+    p, o = PATIENT_ID, OTHER_PATIENT_ID
     own_types = {kind for kinds in COMPARTMENT_TYPES.values() for kind in kinds}
     reads = [("capabilities", "metadata"), ("read own Patient", f"Patient/{p}")]
     for key in sorted(walter_resources()):
@@ -150,8 +150,10 @@ def policy_cases(
         ("compartment search", f"Patient/{p}/Observation"),
         ("$everything", f"Patient/{p}/$everything"),
     ]
-    if other_observation:
-        deny.append(("read another patient's Observation", f"Observation/{other_observation}"))
+    for key in sorted(other_resources()):
+        kind, resource_id = key.split("/", 1)
+        if kind in own_types:  # his Medication is shared reference data, like Walter's
+            deny.append((f"read Jesse's {kind} {resource_id}", key))
     cases = [PolicyCase(label, "GET", url, True) for label, url in reads]
     cases += [PolicyCase(label, "GET", url, True) for label, url in searches]
     cases += [PolicyCase(label, "GET", url, False, gap=is_type_search(url)) for label, url in deny]
@@ -347,27 +349,6 @@ async def client_is_confidential(
     if error == "invalid_grant":
         return False
     raise RuntimeError(f"unexpected token response ({response.status_code}, {error or 'no error'})")
-
-
-async def find_other_observation(
-    http: httpx.AsyncClient, base: str, admin_token: str, patient_id: str
-) -> str | None:
-    """An Observation of some other patient, for a read the policy must deny."""
-    response = await http.get(
-        f"{base.rstrip('/')}/Observation",
-        params={"_count": "20"},
-        headers=_headers(admin_token),
-    )
-    raise_if_token_rejected(response, "search Observation")
-    if response.status_code >= 400:
-        return None
-    for resource in _resources(response):
-        if resource.get("resourceType") != "Observation" or not resource.get("id"):
-            continue
-        names_a_patient = any("Patient/" in ref for ref in _references(resource))
-        if names_a_patient and _foreign([resource], patient_id):
-            return str(resource["id"])
-    return None
 
 
 def format_results(results: list[CaseResult]) -> str:

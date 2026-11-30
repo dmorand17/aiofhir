@@ -17,6 +17,7 @@ from haste.seeding import (
     USER_PLACEHOLDER,
     apply_seed,
     build_client_application,
+    other_bundle,
     walter_bundle,
 )
 
@@ -122,8 +123,7 @@ async def test_the_providers_are_posted_first_and_waited_for() -> None:
     assert result.loaded_information is True
     assert slept == [0.5, 1.0]
     sent = [json.loads(call.request.content) for call in posts.calls]
-    assert sent[:2] == [HOSPITALS, PRACTITIONERS]
-    assert sent[2]["type"] == "transaction"  # Walter last
+    assert sent == [HOSPITALS, PRACTITIONERS, other_bundle(), walter_bundle("user-42")]
 
 
 async def test_a_failed_bundle_entry_stops_the_seed() -> None:

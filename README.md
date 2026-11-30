@@ -125,7 +125,7 @@ covers setup.
 
 | Recipe | What it does |
 | --- | --- |
-| `just seed` | load the provider bundles, the public smoke client, and the test patient Walter White (`SEED_USER_ID` is his Haste User) |
+| `just seed` | load the provider bundles, the public smoke client, the test patient Walter White (`SEED_USER_ID` is his Haste User), and a second patient, Jesse Pinkman |
 | `just smoke` | sign in as the patient in a browser and search each supported type; `SAVE_TOKENS=1` saves the token for the live tests |
 | `AIOFHIR_LIVE=1 just test tests/live` | the live checks, using the saved token |
 | `just check-policy` | check Walter's access policy through `$evaluate-policy`, and that the seed client needs its secret |

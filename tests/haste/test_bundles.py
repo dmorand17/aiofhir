@@ -121,3 +121,22 @@ async def test_walters_record_through_search_raw() -> None:
         k.split("/")[1] for k in resources if k.startswith("MedicationRequest/")
     )
     assert len(upcoming.resources) == sum(1 for k in resources if k.startswith("Appointment/"))
+
+
+def test_jesse_is_data_only_and_every_record_is_his() -> None:
+    bundle = json.loads((BUNDLES / "jesse-pinkman.json").read_text())
+    assert bundle["type"] == "transaction"
+    kinds = {e["resource"]["resourceType"] for e in bundle["entry"]}
+    # No login: nobody signs in as Jesse, so no User, Membership or policy.
+    assert not kinds & {"User", "Membership", "AccessPolicyV2", "AccessPolicyV2Assignment"}
+    assert "REPLACE_WITH" not in json.dumps(bundle)
+    for entry in bundle["entry"]:
+        resource = entry["resource"]
+        assert entry["request"] == {
+            "method": "PUT",
+            "url": f"{resource['resourceType']}/{resource['id']}",
+        }
+        if resource["resourceType"] in ("Patient", "Medication"):
+            continue
+        text = json.dumps(resource)
+        assert "Patient/jesse-pinkman" in text and "walter-white" not in text, resource["id"]

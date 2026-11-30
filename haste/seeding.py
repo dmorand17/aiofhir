@@ -1,9 +1,10 @@
 """Idempotent resources for the Haste test project.
 
 The seed loads the Synthea provider bundles, makes the public smoke client, and
-posts ``bundles/walter-white.json``: the test patient Walter White, his chart,
-his read-only access policy, and the Membership that links his Haste User to
-him. Every entry is a PUT by a fixed id, or uses ``ifNoneExist``, so a rerun
+posts ``bundles/jesse-pinkman.json`` (another patient, data only: the one
+Walter must not reach) and ``bundles/walter-white.json``: the test patient
+Walter White, his chart, his read-only access policy, and the Membership that
+links his Haste User to him. Every entry is a PUT by a fixed id, or uses ``ifNoneExist``, so a rerun
 updates instead of duplicating.
 
 Haste keeps identity at the tenant level: the ``User`` lives in the tenant's
@@ -39,6 +40,9 @@ WALTER_BUNDLE = Path(__file__).parent / "bundles" / "walter-white.json"
 PATIENT_ID = "walter-white"
 READ_POLICY_ID = "walter-white-read"
 USER_PLACEHOLDER = "REPLACE_WITH_USER_ID"
+# Another patient, data only (no User or policy): the record Walter must not reach.
+OTHER_BUNDLE = Path(__file__).parent / "bundles" / "jesse-pinkman.json"
+OTHER_PATIENT_ID = "jesse-pinkman"
 Json = dict[str, Any]
 Sleep = Callable[[float], Awaitable[None]]
 # FHIR R4 id syntax. The User id is written into the bundle as is, so anything
@@ -118,6 +122,20 @@ def walter_resources() -> dict[str, Json]:
     }
 
 
+def other_bundle() -> Json:
+    """``bundles/jesse-pinkman.json``, posted as it is."""
+    bundle: Json = json.loads(OTHER_BUNDLE.read_text())
+    return bundle
+
+
+def other_resources() -> dict[str, Json]:
+    """Every resource in Jesse Pinkman's bundle, by ``Type/id``."""
+    return {
+        f"{entry['resource']['resourceType']}/{entry['resource']['id']}": entry["resource"]
+        for entry in other_bundle()["entry"]
+    }
+
+
 def read_policy() -> Json:
     """Walter's AccessPolicyV2, as the bundle writes it."""
     return walter_resources()[f"AccessPolicyV2/{READ_POLICY_ID}"]
@@ -148,7 +166,7 @@ async def apply_seed(
     hospital_bundle: Mapping[str, Any] | None = None,
     sleep: Sleep = asyncio.sleep,
 ) -> SeedResult:
-    """Load the providers, make the smoke client public, then post Walter's bundle."""
+    """Load the providers, make the smoke client public, then post Jesse's and Walter's bundles."""
     root = base.rstrip("/")
     loaded = False
     if practitioner_bundle is not None:
@@ -156,6 +174,7 @@ async def apply_seed(
             http, root, token, practitioner_bundle, hospital_bundle, sleep
         )
     client_status = await _ensure_client(http, root, token, configuration)
+    await _post_bundle(http, root, token, other_bundle())
     await _post_bundle(http, root, token, walter_bundle(user_id))
     return SeedResult(loaded_information=loaded, client_status=client_status)
 

@@ -30,7 +30,6 @@ from haste.login import load_tokens
 from haste.policy_check import (
     client_is_confidential,
     evaluate_cases,
-    find_other_observation,
     format_results,
     policy_cases,
     policy_exists,
@@ -81,8 +80,7 @@ async def test_policy_matrix_through_evaluate_policy() -> None:
     token = await admin_token()  # HASTE_TOKEN, or the seed client's token
     async with httpx.AsyncClient(timeout=30.0) as http:
         assert await policy_exists(http, base, token), "Walter's policy is missing; run just seed"
-        other = await find_other_observation(http, base, token, PATIENT_ID)
-        cases = policy_cases(other_observation=other)
+        cases = policy_cases()
         results = await evaluate_cases(http, base, token, user_id=user_id, cases=cases)
     failed = [result for result in results if not result.passed]
     assert not failed, format_results(failed)
