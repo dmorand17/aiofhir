@@ -26,7 +26,7 @@ from dotenv import load_dotenv
 
 from aiofhir.profiles import HasteProfile
 from aiofhir.smart.discovery import discover
-from haste.login import load_tokens
+from examples.saved_session import load_tokens
 from haste.policy_check import (
     client_is_confidential,
     evaluate_cases,

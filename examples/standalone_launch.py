@@ -75,6 +75,7 @@ async def count_by_type(smart: SmartClient, tokens: TokenSet) -> dict[str, tuple
 def save_tokens(path: Path, tokens: TokenSet) -> None:
     """Write the tokens readable by this user only. Encrypt them at rest in a real app."""
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)  # the mode above applies only to a new file
     with os.fdopen(fd, "w") as handle:
         json.dump(tokens.to_dict(), handle)
 

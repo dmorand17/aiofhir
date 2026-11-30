@@ -32,6 +32,7 @@ def load_tokens(path: Path) -> TokenSet:
 def save_tokens(path: Path, tokens: TokenSet) -> None:
     """Write the tokens readable by this user only. Encrypt them at rest in a real app."""
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)  # the mode above applies only to a new file
     with os.fdopen(fd, "w") as handle:
         json.dump(tokens.to_dict(), handle)
 
@@ -54,9 +55,12 @@ async def read_patient(smart: SmartClient, path: Path) -> dict[str, Any] | None:
 
 def display_name(patient: dict[str, Any]) -> str:
     for name in patient.get("name") or []:
-        if name.get("text"):
+        if not isinstance(name, dict):
+            continue
+        if isinstance(name.get("text"), str) and name["text"]:
             return str(name["text"])
-        full = " ".join([*name.get("given", []), name.get("family", "")]).strip()
+        given = " ".join(str(part) for part in name.get("given") or [])
+        full = f"{given} {name.get('family') or ''}".strip()
         if full:
             return full
     return "(no name)"
@@ -76,8 +80,8 @@ async def main() -> None:
     )
     try:
         patient = await read_patient(smart, path)
-    except AuthExpired as exc:
-        sys.exit(f"{exc} Sign in again with standalone_launch.py.")
+    except AuthExpired:
+        sys.exit("The saved sign-in expired. Sign in again with standalone_launch.py.")
     print(display_name(patient) if patient else "The server returned no Patient for this token.")
     print(f"Token valid until {load_tokens(path).expires_at:%Y-%m-%d %H:%M} UTC.")
 

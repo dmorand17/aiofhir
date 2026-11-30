@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 from collections.abc import Awaitable, Callable
@@ -92,18 +91,6 @@ def save_env_value(path: Path, name: str, value: str) -> None:
     os.fchmod(fd, 0o600)
     with os.fdopen(fd, "w") as handle:
         handle.write("\n".join(rewritten) + "\n")
-
-
-def save_tokens(path: Path, tokens: TokenSet) -> None:
-    """Write a TokenSet for the live tests. The file is owner-only and never logged."""
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    os.fchmod(fd, 0o600)
-    with os.fdopen(fd, "w") as handle:
-        json.dump(tokens.to_dict(), handle)
-
-
-def load_tokens(path: Path) -> TokenSet:
-    return TokenSet.from_dict(json.loads(path.read_text()))
 
 
 def _reject_token(report: str, token: str) -> None:

@@ -82,8 +82,5 @@ token fields, `Patient/`, `User/` and `Membership/` ids, and identifying search
 values in URLs. It is best effort (a bare id with no context cannot be
 recognized), so keep treating logs as sensitive. The server's raw
 OperationOutcome is on `FhirError.outcome`; it can hold PHI, so do not log it.
-
-### Auditing requests
-
-To record every request (an audit log or metrics), pass `on_request` to
-`FhirClient`; see [Reading data](reading-data.md#audit-every-request).
+For an audit log or metrics of every request, see
+[Audit every request](reading-data.md#audit-every-request).

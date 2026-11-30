@@ -180,6 +180,29 @@ async def test_saved_session_refreshes_and_saves_the_rotated_tokens(tmp_path: Pa
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
+def test_saved_tokens_round_trip_and_an_existing_file_becomes_owner_only(
+    tmp_path: Path,
+) -> None:
+    example = _example("saved_session")
+    path = tmp_path / "tokens.json"
+    path.write_text("{}")
+    path.chmod(0o644)
+    tokens = TokenSet(
+        access_token="access-1",
+        refresh_token="refresh-1",
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+        scope="patient/*.rs",
+        patient="pt-1",
+        encounter=None,
+        need_patient_banner=None,
+        id_token=None,
+        fhir_user=None,
+    )
+    example.save_tokens(path, tokens)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert example.load_tokens(path).refresh_token == "refresh-1"
+
+
 async def test_backend_services_gets_a_system_token_and_searches() -> None:
     example = _example("backend_services")
     smart = SmartClient(BASE, "my-job", "", client_secret="s3cret")

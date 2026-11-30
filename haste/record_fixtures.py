@@ -17,8 +17,9 @@ from typing import Any
 import httpx
 
 from aiofhir.scrub import scrub
+from examples.saved_session import load_tokens
 from haste.env import ROOT, start_script
-from haste.login import TOKENS_PATH, load_tokens
+from haste.login import TOKENS_PATH
 from haste.seeding import headers as fhir_headers
 
 OUT = ROOT / "tests" / "fixtures" / "haste"

@@ -5,9 +5,7 @@ The browser sign-in is examples/standalone_launch.py's (tested in tests/test_exa
 
 from __future__ import annotations
 
-import stat
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import httpx
 import pytest
@@ -15,7 +13,7 @@ import respx
 
 from aiofhir.profiles import HasteProfile
 from aiofhir.smart import SmartClient, TokenSet
-from haste.login import SignInError, load_tokens, run_smoke, save_tokens
+from haste.login import SignInError, run_smoke
 from tests.helpers import STATEMENT
 
 BASE = "http://fhir.example/r4"
@@ -129,14 +127,3 @@ async def test_run_smoke_hands_out_the_tokens_and_the_refreshed_set() -> None:
         await run_smoke(_smart(), _tokens(), on_tokens=keep)
     assert [t.refresh_token for t in seen] == ["refresh-secret", "refresh-2"]
     assert seen[-1].patient == "pt-1"
-
-
-def test_saved_tokens_round_trip_and_are_owner_only(tmp_path: Path) -> None:
-    path = tmp_path / ".tokens.json"
-    path.write_text("{}")
-    path.chmod(0o644)
-    save_tokens(path, _tokens())
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    loaded = load_tokens(path)
-    assert loaded.patient == "pt-1"
-    assert loaded.refresh_token == "refresh-secret"

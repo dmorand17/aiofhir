@@ -21,7 +21,8 @@ from aiofhir import FhirClient, PatientRecord
 from aiofhir.errors import FhirError
 from aiofhir.profiles import HasteProfile
 from aiofhir.smart import RefreshingToken, SmartClient, TokenSet
-from haste.login import TOKENS_PATH, load_tokens, save_tokens
+from examples.saved_session import load_tokens, save_tokens
+from haste.login import TOKENS_PATH
 from haste.policy_check import belongs_to
 from haste.seeding import CLIENT_ID, COMPARTMENT_TYPES, REDIRECT_URI
 

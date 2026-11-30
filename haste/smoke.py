@@ -23,9 +23,10 @@ import webbrowser
 from aiofhir.errors import TokenError
 from aiofhir.profiles import HasteProfile
 from aiofhir.smart import SmartClient, TokenSet
+from examples.saved_session import save_tokens
 from examples.standalone_launch import sign_in
 from haste.env import ROOT, required_env, start_script
-from haste.login import NO_PATIENT_HINT, TOKENS_PATH, SignInError, run_smoke, save_tokens
+from haste.login import NO_PATIENT_HINT, TOKENS_PATH, SignInError, run_smoke
 from haste.seeding import CLIENT_ID as SMOKE_CLIENT_ID
 from haste.seeding import REDIRECT_URI
 
