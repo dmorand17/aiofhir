@@ -133,7 +133,10 @@ async def test_exchange_uses_basic_auth_and_returns_launch_context() -> None:
     request = token_route.calls.last.request
     assert request.headers["Authorization"] == "Basic bXktYXBwOm15LXNlY3JldA=="
     body = request.content.decode()
+    # One credential per request (RFC 6749 2.3): Okta-based servers reject a
+    # client_id in the body next to the Basic header.
     assert "client_secret" not in body
+    assert "client_id" not in body
     assert "grant_type=authorization_code" in body
     assert "code=auth-code" in body
     assert "code_verifier=verifier-1" in body

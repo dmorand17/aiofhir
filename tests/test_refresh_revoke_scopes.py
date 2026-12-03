@@ -114,11 +114,7 @@ async def test_revoke_posts_the_token_with_the_token_endpoints_client_auth() -> 
         route = respx.post(REVOKE).respond(200)
         await smart.revoke("refresh-1", token_type_hint="refresh_token")
     request = route.calls.last.request
-    assert _form(request) == {
-        "client_id": "my-app",
-        "token": "refresh-1",
-        "token_type_hint": "refresh_token",
-    }
+    assert _form(request) == {"token": "refresh-1", "token_type_hint": "refresh_token"}
     assert request.headers["Authorization"].startswith("Basic ")
 
 

@@ -329,7 +329,9 @@ class SmartClient:
 
         A private key signs an assertion whose audience is the token endpoint, for
         the revocation endpoint too, as SMART's asymmetric client authentication
-        defines it.
+        defines it. Each request carries one credential (RFC 6749 section 2.3): with
+        HTTP Basic, the client_id is in the header only, because Okta-based servers
+        such as athenahealth reject a second one in the body.
         """
         data = {"client_id": self.client_id}
         headers: dict[str, str] = {}
@@ -341,6 +343,7 @@ class SmartClient:
                 self.client_id, configuration.token_endpoint, self._clock()
             )
         elif self.client_secret and _supports(configuration, "client_secret_basic"):
+            del data["client_id"]
             headers["Authorization"] = _basic(self.client_id, self.client_secret)
         elif self.client_secret and _supports(configuration, "client_secret_post"):
             data["client_secret"] = self.client_secret

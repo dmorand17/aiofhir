@@ -7,6 +7,13 @@ change the API.
 
 ## [Unreleased]
 
+### Fixed
+
+- With `client_secret_basic`, token, refresh, and revocation requests no longer
+  also send `client_id` in the form body. Okta-based servers such as
+  athenahealth reject two client credentials in one request ("Cannot supply
+  multiple client credentials"), as RFC 6749 section 2.3 allows.
+
 ## [0.4.0] - 2026-11-30
 
 ### Added

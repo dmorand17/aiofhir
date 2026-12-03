@@ -137,6 +137,7 @@ async def test_client_credentials_derives_a_system_read_scope() -> None:
     request = route.calls.last.request
     assert request.headers["Authorization"].startswith("Basic ")
     assert _form(request)["scope"] == "system/*.rs"
+    assert "client_id" not in _form(request)
 
 
 async def test_client_credentials_uses_listed_per_resource_system_scopes() -> None:
