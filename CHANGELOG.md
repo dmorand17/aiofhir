@@ -7,6 +7,8 @@ change the API.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-03
+
 ### Fixed
 
 - With `client_secret_basic`, token, refresh, and revocation requests no longer
@@ -257,7 +259,8 @@ Health (Cerner) profiles are not yet verified against their sandboxes.
 - Redacting log helpers: tokens, person references and patient-identifying
   search values are removed from log lines.
 
-[Unreleased]: https://github.com/dmorand17/aiofhir/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/dmorand17/aiofhir/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/dmorand17/aiofhir/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/dmorand17/aiofhir/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/dmorand17/aiofhir/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/dmorand17/aiofhir/compare/v0.2.1...v0.3.0
