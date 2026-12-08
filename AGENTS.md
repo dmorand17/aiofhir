@@ -13,7 +13,7 @@
 
 - `src/aiofhir/smart/`: discovery, scopes, the authorization-code flow, tokens and refresh.
 - `src/aiofhir/capability.py`: reads the CapabilityStatement.
-- `src/aiofhir/client.py`: `FhirClient` (read, search, paging, retries).
+- `src/aiofhir/client.py`: `FhirClient` (read, search, paging, retries, create).
 - `src/aiofhir/record.py`: `PatientRecord.search_raw`, scoped to the token's patient.
 - `src/aiofhir/profiles/`: per-server quirks.
 
@@ -33,4 +33,4 @@ When a change touches the public API, a command or a behavior described in `READ
 
 ## Out of scope
 
-Writes, typed models for resources, FHIR versions other than R4, bulk data, and token storage in the core stay out unless a change asks for them.
+Writes beyond `FhirClient.create` (update, patch, delete, transactions), typed models for resources, FHIR versions other than R4, bulk data, and token storage in the core stay out unless a change asks for them.

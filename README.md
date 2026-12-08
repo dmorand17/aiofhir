@@ -87,7 +87,7 @@ aiofhir follows these specifications. Each link says where the library uses it.
 
 | Page | Used for |
 | --- | --- |
-| [RESTful API](https://hl7.org/fhir/R4/http.html) | `read`, `vread`, search over GET and `POST _search`, Bundles and `next` links |
+| [RESTful API](https://hl7.org/fhir/R4/http.html) | `read`, `vread`, `create`, search over GET and `POST _search`, Bundles and `next` links |
 | [Search](https://hl7.org/fhir/R4/search.html) | Search parameters, prefixes and modifiers in `search_raw` and `FhirClient.search` |
 | [CapabilityStatement](https://hl7.org/fhir/R4/capabilitystatement.html) | `aiofhir.capability`: which types the server can read, and which it can search by `patient` |
 | [Patient compartment](https://hl7.org/fhir/R4/compartmentdefinition-patient.html) | Which resources belong to a patient, the basis of patient-scoped search |

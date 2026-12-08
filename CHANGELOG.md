@@ -7,6 +7,13 @@ change the API.
 
 ## [Unreleased]
 
+### Added
+
+- `FhirClient.create(resource)`: `POST [type]` with a FHIR JSON body, returning
+  `Created` (`id`, `location`, `resource`). It is sent once: only a 401 is
+  resent, after a token refresh, since a create that timed out or failed may
+  already be saved.
+
 ## [0.4.1] - 2026-12-03
 
 ### Fixed
