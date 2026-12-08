@@ -11,7 +11,7 @@ Start with the flow that matches how your app gets access to FHIR data.
 Each flow ends with a token in a `FhirClient`. Then:
 
 - [Reading data](reading-data.md): patient-scoped search, reads, references,
-  paging, and errors from the server.
+  paging, creating a resource, and errors from the server.
 - [Managing tokens](tokens.md): keeping users signed in across requests,
   restarts and several workers.
 

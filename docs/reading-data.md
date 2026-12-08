@@ -194,11 +194,13 @@ FhirClient(fhir_base_url, provider, profile=None, max_concurrency=4, timeout=10.
 | `capabilities()` | the CapabilityStatement (`/metadata`), fetched once per client |
 | `search(type, params, max_pages=10)` | all pages as a `SearchResult` (`resources`, `warnings`, `truncated`) |
 | `iter_search(type, params, max_pages=10)` | the same, one resource at a time |
+| `create(resource)` | `POST [type]`; returns `Created` (`id`, `location`, `resource`). See [Creating a resource](#creating-a-resource) |
 
-- Retries 429, 502, 503 and 504 twice with backoff and jitter, honoring
-  `Retry-After` up to 30 seconds. Reads and searches (GET and `POST _search`)
+- Reads and searches (GET and `POST _search`) retry 429, 502, 503 and 504
+  twice with backoff and jitter, honoring `Retry-After` up to 30 seconds, and
   are also retried after a dropped connection or a timeout, within the same two
-  retries. On a 401 it refreshes once and retries.
+  retries. `create` is never retried. On a 401 every request refreshes once and
+  retries.
 - Follows `next` links only inside the FHIR base, including after decoding
   percent-encoded dot segments. A profile can page another way (Haste uses
   `_offset`). A resource returned twice across pages is dropped, with a warning.
@@ -212,6 +214,33 @@ FhirClient(fhir_base_url, provider, profile=None, max_concurrency=4, timeout=10.
 `FhirClient` itself does not scope anything to a patient; the server's token
 scope decides what it may read. Use `PatientRecord.search_raw` when results must
 belong to the signed-in patient.
+
+## Creating a resource
+
+```python
+created = await fhir.create(
+    {
+        "resourceType": "DocumentReference",
+        "status": "current",
+        "subject": {"reference": f"Patient/{tokens.patient}"},
+        # ... the fields the server requires
+    }
+)
+created.id  # from the returned resource, or else the Location header
+```
+
+- The resource is sent once, as `application/fhir+json`, to `[base]/[resourceType]`.
+  A timeout, a dropped connection or an error status (429 and 5xx included)
+  raises `FhirError` without resending, because the server may already have
+  saved it. Only a 401 is resent, once, after a token refresh.
+- `Created.id` comes from the returned resource, or else from the `Location`
+  header when it names the same type. `Created.resource` is `None` when the
+  server returns no body.
+- `create` does not set or check the patient. The token's scope (a `.write` or
+  `.c` scope) decides what the server allows; the caller builds the resource,
+  including its `subject`.
+- The body is never logged or passed to `on_request`; the hook sees the method,
+  the URL and the status.
 
 ## Capability helpers
 

@@ -1,9 +1,10 @@
-"""Async FHIR R4 read and search client."""
+"""Async FHIR R4 client: read, search and create."""
 
 from __future__ import annotations
 
 import asyncio
 import inspect
+import json
 import logging
 import random
 import re
@@ -67,8 +68,18 @@ class SearchResult:
     truncated: bool
 
 
+@dataclass(frozen=True)
+class Created:
+    """A created resource: its id (from the returned resource or the Location header),
+    the Location header, and the resource when the server returned one."""
+
+    id: str | None
+    location: str | None
+    resource: Json | None
+
+
 class FhirClient:
-    """Reads and searches one FHIR base, with retries and a concurrency cap."""
+    """Reads, searches and creates on one FHIR base, with retries and a concurrency cap."""
 
     def __init__(
         self,
@@ -113,6 +124,26 @@ class FhirClient:
         _check_ids("not a valid FHIR resource or version id", resource_id, version_id)
         url = f"{self._base}/{resource_type}/{resource_id}/_history/{version_id}"
         return _json_object(await self._send("GET", url))
+
+    async def create(self, resource: Json) -> Created:
+        """POST `resource` to `[base]/[resourceType]`.
+
+        Sent once: a timeout, a dropped connection or an error status may mean the
+        server already saved it, so only a 401 (refused before processing) is resent,
+        after one token refresh. The body is never logged or passed to `on_request`.
+        """
+        resource_type = resource.get("resourceType")
+        if not isinstance(resource_type, str):
+            raise ValueError("not a valid FHIR resource type")
+        _check_resource_type(resource_type)
+        url = f"{self._base}/{resource_type}"
+        response = await self._send("POST", url, body=json.dumps(resource).encode())
+        location = response.headers.get("Location")
+        returned = _optional_object(response)
+        created_id = returned.get("id") if returned is not None else None
+        if not isinstance(created_id, str):
+            created_id = _id_from_location(location, resource_type)
+        return Created(id=created_id, location=location, resource=returned)
 
     async def capabilities(self) -> Json:
         """The server's CapabilityStatement (`/metadata`), fetched once per client."""
@@ -202,6 +233,7 @@ class FhirClient:
         url: str,
         params: dict[str, list[str]] | None = None,
         form: dict[str, list[str]] | None = None,
+        body: bytes | None = None,
     ) -> httpx.Response:
         if self._http is None:
             raise FhirError(0, "client is not open")
@@ -210,18 +242,23 @@ class FhirClient:
         attempt = 0
         safe_url = redact_url(url)
         safe_params = redact_params(params if form is None else form)
-        # Reads and searches change nothing, so a dropped connection or a timeout can be retried.
+        # Reads and searches change nothing, so a dropped connection, a timeout or a
+        # retryable status can be retried. A create may already have been saved.
         retryable = method == "GET" or (method == "POST" and url.endswith("/_search"))
         while True:
             attempt += 1
             token = await self._provider.get()
             headers = {"Authorization": f"Bearer {token}", "Accept": "application/fhir+json"}
+            if body is not None:
+                headers["Content-Type"] = "application/fhir+json"
             logger.debug("%s %s params=%s", method, safe_url, safe_params)
             started = time.monotonic()
             try:
                 async with self._semaphore:
                     response = await asyncio.wait_for(
-                        self._http.request(method, url, params=params, data=form, headers=headers),
+                        self._http.request(
+                            method, url, params=params, data=form, content=body, headers=headers
+                        ),
                         self._timeout,
                     )
             except (TimeoutError, httpx.HTTPError) as exc:
@@ -247,7 +284,7 @@ class FhirClient:
                     await self._provider.refresh(token)
                     continue
                 raise AuthExpired()
-            if response.status_code in _RETRYABLE and retries < _MAX_RETRIES:
+            if retryable and response.status_code in _RETRYABLE and retries < _MAX_RETRIES:
                 logger.info(
                     "retrying %s %s after status %s", method, safe_url, response.status_code
                 )
@@ -302,6 +339,31 @@ def _json_object(response: httpx.Response) -> Json:
     if not isinstance(body, dict):
         raise FhirError(response.status_code, "response was not a JSON object")
     return body
+
+
+def _optional_object(response: httpx.Response) -> Json | None:
+    """The body when it is a JSON object; None for an empty or non-JSON body."""
+    if not response.content:
+        return None
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    return body if isinstance(body, dict) else None
+
+
+def _id_from_location(location: str | None, resource_type: str) -> str | None:
+    """The id in a create's Location (`[base]/[type]/[id]/_history/[vid]`), when the
+    Location names `resource_type`."""
+    if not location:
+        return None
+    segments = urlsplit(location).path.rstrip("/").split("/")
+    if len(segments) >= 4 and segments[-2] == "_history":
+        segments = segments[:-2]
+    if len(segments) < 2 or segments[-2] != resource_type:
+        return None
+    candidate = segments[-1]
+    return candidate if _RESOURCE_ID.match(candidate) and candidate not in {".", ".."} else None
 
 
 def _bundle_entries(body: object) -> tuple[list[Json], list[str]]:
